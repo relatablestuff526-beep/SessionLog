@@ -11,8 +11,13 @@ enum ExportFormat: String, CaseIterable, Identifiable {
 struct SessionEntryExportDTO: Codable, Equatable {
     let id: String
     let timestamp: String
+    let sessionStatus: String
+    let sessionStartDate: String?
+    let sessionEndDate: String?
+    let elapsedDurationSeconds: TimeInterval
     let durationMinutes: Int?
     let hitCount: Int?
+    let blinkerCount: Int?
     let subjectiveIntensity: Int
     let exposureNotes: String?
     let symptoms: [String]
@@ -35,8 +40,13 @@ enum ExportService {
             SessionEntryExportDTO(
                 id: entry.id.uuidString,
                 timestamp: isoFormatter.string(from: entry.timestamp),
+                sessionStatus: entry.sessionStatus.rawValue,
+                sessionStartDate: entry.sessionStartDate.map { isoFormatter.string(from: $0) },
+                sessionEndDate: entry.sessionEndDate.map { isoFormatter.string(from: $0) },
+                elapsedDurationSeconds: entry.elapsedDuration,
                 durationMinutes: entry.durationMinutes,
                 hitCount: entry.hitCount,
+                blinkerCount: entry.blinkerCount,
                 subjectiveIntensity: entry.subjectiveIntensity,
                 exposureNotes: entry.exposureNotes,
                 symptoms: entry.symptoms.map(\.displayName),
@@ -53,15 +63,20 @@ enum ExportService {
     static func makeCSV(from entries: [SessionEntry]) -> String {
         let sorted = entries.sorted { $0.timestamp > $1.timestamp }
         var lines: [String] = [
-            "id,timestamp,duration_minutes,hit_count,subjective_intensity,exposure_notes,symptoms,additional_notes"
+            "id,timestamp,session_status,session_start_date,session_end_date,elapsed_duration_seconds,duration_minutes,hit_count,blinker_count,subjective_intensity,exposure_notes,symptoms,additional_notes"
         ]
 
         for entry in sorted {
             let fields: [String] = [
                 csvEscape(entry.id.uuidString),
                 csvEscape(isoFormatter.string(from: entry.timestamp)),
+                csvEscape(entry.sessionStatus.rawValue),
+                csvEscape(entry.sessionStartDate.map { isoFormatter.string(from: $0) } ?? ""),
+                csvEscape(entry.sessionEndDate.map { isoFormatter.string(from: $0) } ?? ""),
+                String(format: "%.0f", entry.elapsedDuration),
                 entry.durationMinutes.map(String.init) ?? "",
                 entry.hitCount.map(String.init) ?? "",
+                entry.blinkerCount.map(String.init) ?? "",
                 String(entry.subjectiveIntensity),
                 csvEscape(entry.exposureNotes ?? ""),
                 csvEscape(entry.symptoms.map(\.displayName).joined(separator: "; ")),

@@ -6,16 +6,50 @@ struct LogSessionView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var viewModel: SessionFormViewModel
+    var liveSession: LiveSessionManager?
     var onSaved: (() -> Void)?
 
-    init(entryToEdit: SessionEntry? = nil, onSaved: (() -> Void)? = nil) {
+    init(
+        entryToEdit: SessionEntry? = nil,
+        liveSession: LiveSessionManager? = nil,
+        onSaved: (() -> Void)? = nil
+    ) {
         _viewModel = State(initialValue: SessionFormViewModel(entry: entryToEdit))
+        self.liveSession = liveSession
         self.onSaved = onSaved
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                if !viewModel.isEditing, let liveSession {
+                    Section {
+                        Button {
+                            liveSession.startSession(in: modelContext)
+                        } label: {
+                            HStack {
+                                Image(systemName: liveSession.hasActiveOrPausedSession ? "record.circle" : "play.circle.fill")
+                                    .foregroundStyle(AppTheme.accent)
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(liveSession.hasActiveOrPausedSession ? "View Active Session" : "Start Live Session")
+                                        .font(.headline)
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                    Text(liveSession.hasActiveOrPausedSession ? "Return to your live stopwatch & counters" : "Track elapsed time, hits, and blinkers live")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.textSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.textTertiary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .listRowBackground(AppTheme.surfaceElevated)
+                }
+
                 if let error = viewModel.validationError {
                     Section {
                         Label(error, systemImage: "exclamationmark.circle")
@@ -41,6 +75,15 @@ struct LogSessionView: View {
                         Text("Number of hits")
                         Spacer()
                         TextField("Optional", text: $viewModel.hitCountText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                    }
+
+                    HStack {
+                        Text("Number of blinkers")
+                        Spacer()
+                        TextField("Optional", text: $viewModel.blinkerCountText)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 100)

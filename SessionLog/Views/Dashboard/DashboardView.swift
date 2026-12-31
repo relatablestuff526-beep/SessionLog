@@ -3,24 +3,30 @@ import SwiftData
 import SwiftUI
 
 struct DashboardView: View {
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \SessionEntry.timestamp, order: .reverse) private var entries: [SessionEntry]
     @Bindable var lockManager: PrivacyLockManager
+    @Bindable var liveSession: LiveSessionManager
     var onLogSessionTapped: () -> Void
 
+    private var completedEntries: [SessionEntry] {
+        AnalyticsService.completedEntries(from: entries)
+    }
+
     private var todayCount: Int {
-        AnalyticsService.sessionsToday(from: entries)
+        AnalyticsService.sessionsToday(from: completedEntries)
     }
 
     private var recentEntry: SessionEntry? {
-        entries.first
+        completedEntries.first
     }
 
     private var recentSymptoms: [Symptom] {
-        AnalyticsService.recentSymptomObservations(from: entries, limit: 6)
+        AnalyticsService.recentSymptomObservations(from: completedEntries, limit: 6)
     }
 
     private var dailyCounts: [(label: String, date: Date, count: Int)] {
-        AnalyticsService.dailyCountsForCurrentWeek(from: entries)
+        AnalyticsService.dailyCountsForCurrentWeek(from: completedEntries)
     }
 
     var body: some View {
@@ -29,20 +35,11 @@ struct DashboardView: View {
                 VStack(spacing: 16) {
                     welcomeHeader
 
-                    Button {
-                        onLogSessionTapped()
-                    } label: {
-                        Label("Log Session", systemImage: "plus.circle.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(
-                                RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
-                                    .fill(AppTheme.accent)
-                            )
-                            .foregroundStyle(Color.white)
+                    if liveSession.hasActiveOrPausedSession {
+                        activeSessionCard
+                    } else {
+                        sessionActionButtons
                     }
-                    .accessibilityLabel("Log a new session")
 
                     HStack(spacing: 12) {
                         StatCard(
@@ -53,7 +50,7 @@ struct DashboardView: View {
                         )
                         StatCard(
                             title: "Total Entries",
-                            value: "\(entries.count)",
+                            value: "\(completedEntries.count)",
                             systemImage: "book.closed",
                             accent: AppTheme.secondaryAccent
                         )
@@ -87,12 +84,106 @@ struct DashboardView: View {
             Text("Welcome back")
                 .font(.largeTitle.weight(.semibold))
                 .foregroundStyle(AppTheme.textPrimary)
-            Text("Private, local-first retrospective journal")
+            Text("Private, local-first session journal")
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
+    }
+
+    private var sessionActionButtons: some View {
+        VStack(spacing: 10) {
+            Button {
+                liveSession.startSession(in: modelContext)
+            } label: {
+                Label("Start Session", systemImage: "play.circle.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                            .fill(AppTheme.accent)
+                    )
+                    .foregroundStyle(Color.white)
+            }
+            .accessibilityLabel("Start a live session")
+
+            Button {
+                onLogSessionTapped()
+            } label: {
+                Label("Log Past Session", systemImage: "plus.circle")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                            .fill(AppTheme.surface)
+                    )
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .accessibilityLabel("Log a retrospective session")
+        }
+    }
+
+    private var activeSessionCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(liveSession.status == .active ? AppTheme.accent : AppTheme.secondaryAccent)
+                            .frame(width: 8, height: 8)
+                        Text(liveSession.status == .active ? "Active Session" : "Paused Session")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                    Spacer()
+                    TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                        Text(SessionEntry.formatElapsedDuration(liveSession.currentElapsed(at: context.date)))
+                            .font(.title3.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(AppTheme.accent)
+                    }
+                }
+
+                HStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hits")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textTertiary)
+                        Text("\(liveSession.hitCount)")
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Blinkers")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textTertiary)
+                        Text("\(liveSession.blinkerCount)")
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(AppTheme.secondaryAccent)
+                    }
+                    Spacer()
+                }
+
+                Button {
+                    liveSession.isPresentingActiveSession = true
+                } label: {
+                    Label(
+                        liveSession.status == .paused ? "Resume Session" : "View Session",
+                        systemImage: liveSession.status == .paused ? "play.fill" : "arrow.up.right.circle.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(
+                        RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                            .fill(AppTheme.accent)
+                    )
+                    .foregroundStyle(Color.white)
+                }
+            }
+        }
     }
 
     private var weeklyVisualizationCard: some View {
@@ -163,7 +254,7 @@ struct DashboardView: View {
                         }
                     }
                 } else {
-                    Text("No sessions logged yet. Use the button above to record a retrospective entry.")
+                    Text("No sessions logged yet. Start a live session or record a retrospective entry above.")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.textSecondary)
                 }

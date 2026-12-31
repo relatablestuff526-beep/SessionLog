@@ -7,6 +7,7 @@ final class SessionFormViewModel {
     var timestamp: Date = Date()
     var durationText: String = ""
     var hitCountText: String = ""
+    var blinkerCountText: String = ""
     var subjectiveIntensity: Int = 5
     var exposureNotes: String = ""
     var selectedSymptoms: Set<Symptom> = []
@@ -32,8 +33,9 @@ final class SessionFormViewModel {
     func load(_ entry: SessionEntry) {
         editingEntry = entry
         timestamp = entry.timestamp
-        durationText = entry.durationMinutes.map(String.init) ?? ""
+        durationText = entry.effectiveDurationMinutes.map(String.init) ?? ""
         hitCountText = entry.hitCount.map(String.init) ?? ""
+        blinkerCountText = entry.blinkerCount.map(String.init) ?? ""
         subjectiveIntensity = entry.subjectiveIntensity
         exposureNotes = entry.exposureNotes ?? ""
         selectedSymptoms = Set(entry.symptoms)
@@ -46,6 +48,7 @@ final class SessionFormViewModel {
         timestamp = Date()
         durationText = ""
         hitCountText = ""
+        blinkerCountText = ""
         subjectiveIntensity = 5
         exposureNotes = ""
         selectedSymptoms = []
@@ -57,8 +60,8 @@ final class SessionFormViewModel {
         selectedSymptoms = Symptom.toggle(symptom, in: selectedSymptoms)
     }
 
-    /// Validates input and returns a new or updated `SessionEntry`.
-    func validate() -> (duration: Int?, hits: Int?)? {
+    /// Validates input and returns parsed optional numeric fields.
+    func validate() -> (duration: Int?, hits: Int?, blinkers: Int?)? {
         validationError = nil
 
         let parsedDuration: Int?
@@ -83,12 +86,23 @@ final class SessionFormViewModel {
             return nil
         }
 
+        let parsedBlinkers: Int?
+        let trimmedBlinkers = blinkerCountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedBlinkers.isEmpty {
+            parsedBlinkers = nil
+        } else if let value = Int(trimmedBlinkers), value >= 0, value <= 200 {
+            parsedBlinkers = value
+        } else {
+            validationError = "Blinker count must be a whole number between 0 and 200."
+            return nil
+        }
+
         guard (1...10).contains(subjectiveIntensity) else {
             validationError = "Subjective intensity must be between 1 and 10."
             return nil
         }
 
-        return (parsedDuration, parsedHits)
+        return (parsedDuration, parsedHits, parsedBlinkers)
     }
 
     func applyChanges() -> SessionEntry? {
@@ -99,6 +113,7 @@ final class SessionFormViewModel {
             entry.timestamp = timestamp
             entry.durationMinutes = values.duration
             entry.hitCount = values.hits
+            entry.blinkerCount = values.blinkers
             entry.subjectiveIntensity = subjectiveIntensity
             entry.exposureNotes = exposureNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? nil : exposureNotes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,10 +127,12 @@ final class SessionFormViewModel {
                 timestamp: timestamp,
                 durationMinutes: values.duration,
                 hitCount: values.hits,
+                blinkerCount: values.blinkers,
                 subjectiveIntensity: subjectiveIntensity,
                 exposureNotes: exposureNotes,
                 symptoms: orderedSymptoms,
-                additionalNotes: additionalNotes
+                additionalNotes: additionalNotes,
+                sessionStatus: .completed
             )
         }
     }

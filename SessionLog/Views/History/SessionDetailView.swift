@@ -43,6 +43,9 @@ struct SessionDetailView: View {
                             if let hits = entry.hitCount {
                                 detailMetric(title: "Hits", value: "\(hits)")
                             }
+                            if let blinkers = entry.blinkerCount {
+                                detailMetric(title: "Blinkers", value: "\(blinkers)")
+                            }
                         }
                     }
                 }

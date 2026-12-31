@@ -1,55 +1,57 @@
-# Data Model Documentation
+# Data Model Documentation (SessionLog 2.0)
 
 SessionLog persists all data locally using **SwiftData** with a single primary `@Model` entity: `SessionEntry`.
 
 ## `SessionEntry`
 
-| Property | Type | Required | Description |
-| --- | --- | --- | --- |
-| `id` | `UUID` (`@Attribute(.unique)`) | Yes | Unique identifier for the journal entry. |
-| `timestamp` | `Date` | Yes | Retrospective date and time of the session. |
-| `durationMinutes` | `Int?` | No | Optional session duration in minutes (`1...1440` when provided). |
-| `hitCount` | `Int?` | No | Optional retrospective hit count (`1...200` when provided). |
-| `subjectiveIntensity` | `Int` | Yes | Self-reported subjective intensity rating clamped to `1...10`. |
-| `exposureNotes` | `String?` | No | Optional free-text notes about context or exposure. Whitespace-only values are normalized to `nil`. |
-| `symptomRawValues` | `[String]` | Yes | Backing array of raw `Symptom` string identifiers for SwiftData compatibility. |
-| `additionalNotes` | `String?` | No | Optional free-text notes describing the overall experience. |
-| `createdAt` | `Date` | Yes | Creation timestamp. |
-| `updatedAt` | `Date` | Yes | Last modification timestamp. |
+All v2.0 properties are optional or carry safe defaults so existing v1.0 records migrate cleanly via SwiftData lightweight migration.
 
-### Computed Properties
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` (`@Attribute(.unique)`) | Yes | `UUID()` | Unique identifier for the journal entry. |
+| `timestamp` | `Date` | Yes | `Date()` | Retrospective date and time of the session. |
+| `sessionStartDate` | `Date?` | No | `nil` | Exact wall-clock start timestamp for a live session. Falls back to `timestamp`. |
+| `sessionEndDate` | `Date?` | No | `nil` | Exact wall-clock end timestamp when a live session completes. |
+| `elapsedDuration` | `TimeInterval` | Yes | `0` | Total active elapsed duration in seconds (excluding paused intervals). |
+| `durationMinutes` | `Int?` | No | `nil` | Optional session duration in minutes. |
+| `hitCount` | `Int?` | No | `nil` | Optional hit count (clamped `>= 0`). |
+| `blinkerCount` | `Int?` | No | `nil` | Optional blinker count (clamped `>= 0`). |
+| `sessionStatusRawValue` | `String` | Yes | `"completed"` | Backing raw string for `SessionStatus`. Legacy records default to `.completed`. |
+| `pausedAt` | `Date?` | No | `nil` | Wall-clock timestamp when paused (`nil` when active/completed). |
+| `accumulatedPausedDuration` | `TimeInterval` | Yes | `0` | Total paused seconds across all pause/resume cycles. |
+| `subjectiveIntensity` | `Int` | Yes | `5` | Self-reported subjective intensity rating clamped to `1...10`. |
+| `exposureNotes` | `String?` | No | `nil` | Optional free-text notes about context or exposure. |
+| `symptomRawValues` | `[String]` | Yes | `[]` | Backing array of raw `Symptom` string identifiers. |
+| `additionalNotes` | `String?` | No | `nil` | Optional free-text notes describing the overall experience. |
+| `createdAt` | `Date` | Yes | `Date()` | Creation timestamp. |
+| `updatedAt` | `Date` | Yes | `Date()` | Last modification timestamp. |
 
-- `symptoms: [Symptom]` — Converts `symptomRawValues` to strongly typed `Symptom` values. Setting this property deduplicates entries and enforces mutual exclusivity for `.noneNoticed`.
-- `hasSevereSymptoms: Bool` — Returns `true` when any recorded symptom is marked severe (`racingHeart`, `chestDiscomfort`, `shortnessOfBreath`, `confusion`).
-- `formattedDuration: String?` — Formats `durationMinutes` into readable text (e.g., `"25 min"`, `"1 hr 15 min"`).
+## `SessionStatus`
 
-## `Symptom`
+- `not_started` — Not Started
+- `active` — Active
+- `paused` — Paused
+- `completed` — Completed
 
-Raw-value enum (`String`, `CaseIterable`, `Codable`, `Identifiable`):
+## Stopwatch & Recovery
 
-- `racing_heart` — Racing heart *(severe)*
-- `anxiety` — Anxiety
-- `dizziness` — Dizziness
-- `nausea` — Nausea
-- `coughing` — Coughing
-- `dry_mouth` — Dry mouth
-- `confusion` — Confusion *(severe)*
-- `headache` — Headache
-- `chest_discomfort` — Chest discomfort *(severe)*
-- `shortness_of_breath` — Shortness of breath *(severe)*
-- `other` — Other
-- `none_noticed` — No symptoms noticed *(mutually exclusive)*
+`LiveSessionManager` never relies on a repeating timer to accumulate elapsed time. Display refreshes are driven by SwiftUI `TimelineView`, while elapsed seconds are always derived from:
+
+- Active: `(now - sessionStartDate) - accumulatedPausedDuration` (with monotonic `systemUptime` delta when consistent within the same foreground run).
+- Paused: `(pausedAt - sessionStartDate) - accumulatedPausedDuration`.
+- Completed: persisted `elapsedDuration`.
+
+A lightweight `ActiveSessionSnapshot` is also stored in `UserDefaults` and reconciled with SwiftData on launch to ensure reliable recovery after app termination.
 
 ## Export Formats
 
 ### JSON
 
-Array of `SessionEntryExportDTO` objects with ISO-8601 timestamps (including fractional seconds), human-readable symptom display names, and pretty-printed sorted keys.
+Array of `SessionEntryExportDTO` objects including `sessionStatus`, `sessionStartDate`, `sessionEndDate`, `elapsedDurationSeconds`, `durationMinutes`, `hitCount`, `blinkerCount`, `subjectiveIntensity`, `symptoms`, `exposureNotes`, and `additionalNotes`.
 
 ### CSV
 
 Header row:
 ```csv
-id,timestamp,duration_minutes,hit_count,subjective_intensity,exposure_notes,symptoms,additional_notes
+id,timestamp,session_status,session_start_date,session_end_date,elapsed_duration_seconds,duration_minutes,hit_count,blinker_count,subjective_intensity,exposure_notes,symptoms,additional_notes
 ```
-Fields containing commas, quotes, or newlines are RFC 4180 escaped. Multiple symptoms are semicolon-separated.

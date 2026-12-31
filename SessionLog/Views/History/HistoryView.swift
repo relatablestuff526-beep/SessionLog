@@ -8,7 +8,7 @@ struct HistoryView: View {
     @State private var entryToDelete: SessionEntry?
 
     private var filteredEntries: [SessionEntry] {
-        viewModel.filteredEntries(from: entries)
+        viewModel.filteredEntries(from: AnalyticsService.completedEntries(from: entries))
     }
 
     var body: some View {
@@ -190,6 +190,11 @@ private struct HistoryRowView: View {
                     Label("\(hits) \(hits == 1 ? "hit" : "hits")", systemImage: "number")
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
+                }
+                if let blinkers = entry.blinkerCount, blinkers > 0 {
+                    Label("\(blinkers) \(blinkers == 1 ? "blinker" : "blinkers")", systemImage: "timer")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryAccent)
                 }
             }
 

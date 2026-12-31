@@ -27,10 +27,14 @@ struct DurationPoint: Identifiable, Equatable {
     let durationMinutes: Int
 }
 
-/// Pure, informational analytics calculations over local session entries.
+/// Pure, informational analytics calculations over completed local session entries.
 enum AnalyticsService {
+    static func completedEntries(from entries: [SessionEntry]) -> [SessionEntry] {
+        entries.filter { $0.sessionStatus == .completed }
+    }
+
     static func sessionsToday(from entries: [SessionEntry], now: Date = Date(), calendar: Calendar = .current) -> Int {
-        entries.filter { calendar.isDate($0.timestamp, inSameDayAs: now) }.count
+        completedEntries(from: entries).filter { calendar.isDate($0.timestamp, inSameDayAs: now) }.count
     }
 
     static func weeklySessionCounts(
@@ -40,6 +44,7 @@ enum AnalyticsService {
         calendar: Calendar = .current
     ) -> [WeeklyBucket] {
         guard weeksBack > 0 else { return [] }
+        let completed = completedEntries(from: entries)
 
         let currentWeekStart = startOfWeek(for: now, calendar: calendar)
         let formatter = DateFormatter()
@@ -52,7 +57,7 @@ enum AnalyticsService {
                   let weekEnd = calendar.date(byAdding: .weekOfYear, value: 1, to: weekStart) else {
                 continue
             }
-            let count = entries.filter { $0.timestamp >= weekStart && $0.timestamp < weekEnd }.count
+            let count = completed.filter { $0.timestamp >= weekStart && $0.timestamp < weekEnd }.count
             buckets.append(WeeklyBucket(weekStart: weekStart, label: formatter.string(from: weekStart), count: count))
         }
         return buckets
@@ -63,6 +68,7 @@ enum AnalyticsService {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [(label: String, date: Date, count: Int)] {
+        let completed = completedEntries(from: entries)
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.dateFormat = "EEE"
@@ -71,14 +77,14 @@ enum AnalyticsService {
             guard let day = calendar.date(byAdding: .day, value: -(6 - offset), to: calendar.startOfDay(for: now)) else {
                 return nil
             }
-            let count = entries.filter { calendar.isDate($0.timestamp, inSameDayAs: day) }.count
+            let count = completed.filter { calendar.isDate($0.timestamp, inSameDayAs: day) }.count
             return (label: formatter.string(from: day), date: day, count: count)
         }
     }
 
     static func symptomFrequencies(from entries: [SessionEntry], includeNone: Bool = false) -> [SymptomFrequency] {
         var counts: [Symptom: Int] = [:]
-        for entry in entries {
+        for entry in completedEntries(from: entries) {
             for symptom in entry.symptoms {
                 if !includeNone && symptom == .noneNoticed { continue }
                 counts[symptom, default: 0] += 1
@@ -93,16 +99,16 @@ enum AnalyticsService {
     }
 
     static func intensityHistory(from entries: [SessionEntry]) -> [IntensityPoint] {
-        entries
+        completedEntries(from: entries)
             .sorted { $0.timestamp < $1.timestamp }
             .map { IntensityPoint(id: $0.id, date: $0.timestamp, intensity: $0.subjectiveIntensity) }
     }
 
     static func durationHistory(from entries: [SessionEntry]) -> [DurationPoint] {
-        entries
+        completedEntries(from: entries)
             .sorted { $0.timestamp < $1.timestamp }
             .compactMap { entry in
-                guard let minutes = entry.durationMinutes, minutes > 0 else { return nil }
+                guard let minutes = entry.effectiveDurationMinutes, minutes > 0 else { return nil }
                 return DurationPoint(id: entry.id, date: entry.timestamp, durationMinutes: minutes)
             }
     }
@@ -110,7 +116,7 @@ enum AnalyticsService {
     static func recentSymptomObservations(from entries: [SessionEntry], limit: Int = 5) -> [Symptom] {
         var seen: Set<Symptom> = []
         var result: [Symptom] = []
-        for entry in entries.sorted(by: { $0.timestamp > $1.timestamp }) {
+        for entry in completedEntries(from: entries).sorted(by: { $0.timestamp > $1.timestamp }) {
             for symptom in entry.symptoms where symptom != .noneNoticed {
                 if seen.insert(symptom).inserted {
                     result.append(symptom)

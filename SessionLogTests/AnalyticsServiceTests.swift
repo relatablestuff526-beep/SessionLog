@@ -10,7 +10,9 @@ final class AnalyticsServiceTests: XCTestCase {
         let entries = [
             SessionEntry(timestamp: now, durationMinutes: 20, subjectiveIntensity: 5, symptoms: [.dryMouth]),
             SessionEntry(timestamp: now, subjectiveIntensity: 6, symptoms: [.dryMouth, .anxiety]),
-            SessionEntry(timestamp: lastWeek, durationMinutes: 35, subjectiveIntensity: 4, symptoms: [.noneNoticed])
+            SessionEntry(timestamp: lastWeek, durationMinutes: 35, subjectiveIntensity: 4, symptoms: [.noneNoticed]),
+            // Active session should not be counted in completed analytics
+            SessionEntry(timestamp: now, subjectiveIntensity: 5, sessionStatus: .active)
         ]
 
         XCTAssertEqual(AnalyticsService.sessionsToday(from: entries, now: now, calendar: calendar), 2)
@@ -22,11 +24,12 @@ final class AnalyticsServiceTests: XCTestCase {
 
     func testSymptomFrequenciesAndHistories() {
         let e1 = SessionEntry(timestamp: Date(timeIntervalSince1970: 1000), durationMinutes: 20, subjectiveIntensity: 4, symptoms: [.dryMouth, .anxiety])
-        let e2 = SessionEntry(timestamp: Date(timeIntervalSince1970: 2000), subjectiveIntensity: 8, symptoms: [.dryMouth, .noneNoticed])
+        let e2 = SessionEntry(timestamp: Date(timeIntervalSince1970: 2000), subjectiveIntensity: 8, symptoms: [.dryMouth])
+        let e3 = SessionEntry(timestamp: Date(timeIntervalSince1970: 3000), subjectiveIntensity: 3, symptoms: [.noneNoticed])
 
-        let freqs = AnalyticsService.symptomFrequencies(from: [e1, e2])
+        let freqs = AnalyticsService.symptomFrequencies(from: [e1, e2, e3])
         XCTAssertEqual(freqs.first?.symptom, .dryMouth)
-        XCTAssertEqual(freqs.first?.count, 1)
+        XCTAssertEqual(freqs.first?.count, 2)
 
         let intensity = AnalyticsService.intensityHistory(from: [e2, e1])
         XCTAssertEqual(intensity.map(\.intensity), [4, 8])

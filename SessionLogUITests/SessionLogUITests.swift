@@ -21,5 +21,6 @@ final class SessionLogUITests: XCTestCase {
 
         app.tabBars.buttons["Dashboard"].tap()
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Start a live session"].exists)
     }
 }

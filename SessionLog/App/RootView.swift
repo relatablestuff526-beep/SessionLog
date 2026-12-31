@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 enum AppTab: Hashable {
@@ -7,24 +8,33 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .dashboard
     @State private var lockManager = PrivacyLockManager()
+    @State private var liveSession = LiveSessionManager()
 
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                DashboardView(lockManager: lockManager) {
-                    selectedTab = .logSession
-                }
+                DashboardView(
+                    lockManager: lockManager,
+                    liveSession: liveSession,
+                    onLogSessionTapped: {
+                        selectedTab = .logSession
+                    }
+                )
                 .tabItem {
                     Label("Dashboard", systemImage: "square.grid.2x2")
                 }
                 .tag(AppTab.dashboard)
 
-                LogSessionView {
-                    selectedTab = .history
-                }
+                LogSessionView(
+                    liveSession: liveSession,
+                    onSaved: {
+                        selectedTab = .history
+                    }
+                )
                 .tabItem {
                     Label("Log Session", systemImage: "plus.circle")
                 }
@@ -45,9 +55,29 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: lockManager.shouldShowLockScreen)
+        .fullScreenCover(isPresented: $liveSession.isPresentingActiveSession) {
+            ActiveSessionView(liveSession: liveSession)
+        }
+        .sheet(isPresented: $liveSession.isPresentingSummary, onDismiss: {
+            liveSession.dismissSummary()
+        }) {
+            if let entry = liveSession.lastCompletedEntry {
+                SessionSummaryView(entry: entry) {
+                    selectedTab = .history
+                }
+            }
+        }
+        .onAppear {
+            liveSession.restoreActiveSession(in: modelContext)
+        }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .background {
+            switch newPhase {
+            case .background:
                 lockManager.lockIfEnabled()
+            case .active:
+                liveSession.recalculateForForeground()
+            default:
+                break
             }
         }
     }

@@ -10,9 +10,11 @@
 		CA4745932153525069822E0E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19ADFE9B64C90CF40E7EEC00 /* RootView.swift */; };
 		79C968B0DD4A08D1696F386D /* SessionLogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B86B4D31EDA101A53AEB85 /* SessionLogApp.swift */; };
 		5BC4C86CEF99B76D19312FCE /* SessionEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C7D72596BE60CB0900CC98E /* SessionEntry.swift */; };
+		0DDBD4F69DFB2CD38113A9C1 /* SessionStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C3F3C9A38DA283C34A2B0B /* SessionStatus.swift */; };
 		C640A4FE4AE650B9B3FF9E21 /* Symptom.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD247B231A5DF35CFD922D7F /* Symptom.swift */; };
 		AA56625BAF824A62AE24306D /* AnalyticsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DCB783579DF97A30ADFDAF /* AnalyticsService.swift */; };
 		011B76B6D438F0C40B4831C2 /* ExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136B483B533BD91354AEE60F /* ExportService.swift */; };
+		EC996430E400E61C926AC19A /* LiveSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ABCE7AE8FCD8E2C4ED30B0F /* LiveSessionManager.swift */; };
 		2B863BC2D6C60855C454E217 /* PrivacyLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED1E67D70D13678FD946815 /* PrivacyLockManager.swift */; };
 		F2D8BA82E38C31EE64B36E7C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8976F84CFAAABE7268290EDF /* Theme.swift */; };
 		C0E933065602FE35E787B773 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCB2A30DE7FA6BD9D217A76 /* HistoryViewModel.swift */; };
@@ -25,12 +27,15 @@
 		14AC29E84FE8CB584EFF45AE /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF7F4E2778E54C8D404FA81 /* DashboardView.swift */; };
 		8297DFAFF4E3588E39E26EAC /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3D816A64A54B6C3E08781E /* HistoryView.swift */; };
 		1FDEE018F2CA2AA2312B14BB /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0858C8536CD64AA3D431631 /* SessionDetailView.swift */; };
+		708E7182FFE2DB8E6BCF7241 /* ActiveSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111317C8D1B499B7F29E1913 /* ActiveSessionView.swift */; };
+		7D3D67A9F6CDBA6D678B39DB /* SessionSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D610BE0B18BCCDA24F2736 /* SessionSummaryView.swift */; };
 		94766E1AE34FA483623AA26F /* LogSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81A382EF490AEDC625F400E /* LogSessionView.swift */; };
 		202765D66571C6B1AEF615DA /* SafetyInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0AF0DD0B72CD2D9A571E15 /* SafetyInfoView.swift */; };
 		6BB57066F81BED266E9327A3 /* PrivacySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA81A548C86552766DADD18F /* PrivacySettingsView.swift */; };
 		BF21E99B6E19CF102658E5EB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCB24FEA60EE0B8304C26869 /* Assets.xcassets */; };
 		9E7ED184C19ED5FE8966170F /* AnalyticsServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02595954680C7EFAC9F156A3 /* AnalyticsServiceTests.swift */; };
 		2E398F9385FB34681AA525AC /* ExportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D38133CDF9454F6530D3336 /* ExportServiceTests.swift */; };
+		5F9F5DE28A1CEF6ACC1B4EB4 /* LiveSessionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C722B53DDF3940FBE11FACAF /* LiveSessionManagerTests.swift */; };
 		B0A0E9B6B3834D38A81F18A7 /* PrivacyLockManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F08A670899FC0BC1711E99 /* PrivacyLockManagerTests.swift */; };
 		21BAE67F12D9B24CA3C54371 /* SessionLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2CE80F43DFA580D4611B7B /* SessionLogTests.swift */; };
 		B0E8F0E4443A926C74D2BD3A /* SessionLogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7338B663E0CDAAD626CA14 /* SessionLogUITests.swift */; };
@@ -57,9 +62,11 @@
 		19ADFE9B64C90CF40E7EEC00 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/App/RootView.swift"; sourceTree = "<group>"; };
 		F7B86B4D31EDA101A53AEB85 /* SessionLogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/App/SessionLogApp.swift"; sourceTree = "<group>"; };
 		6C7D72596BE60CB0900CC98E /* SessionEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Models/SessionEntry.swift"; sourceTree = "<group>"; };
+		31C3F3C9A38DA283C34A2B0B /* SessionStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Models/SessionStatus.swift"; sourceTree = "<group>"; };
 		AD247B231A5DF35CFD922D7F /* Symptom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Models/Symptom.swift"; sourceTree = "<group>"; };
 		F5DCB783579DF97A30ADFDAF /* AnalyticsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/AnalyticsService.swift"; sourceTree = "<group>"; };
 		136B483B533BD91354AEE60F /* ExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/ExportService.swift"; sourceTree = "<group>"; };
+		1ABCE7AE8FCD8E2C4ED30B0F /* LiveSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/LiveSessionManager.swift"; sourceTree = "<group>"; };
 		FED1E67D70D13678FD946815 /* PrivacyLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/PrivacyLockManager.swift"; sourceTree = "<group>"; };
 		8976F84CFAAABE7268290EDF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Theme/Theme.swift"; sourceTree = "<group>"; };
 		ADCB2A30DE7FA6BD9D217A76 /* HistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/ViewModels/HistoryViewModel.swift"; sourceTree = "<group>"; };
@@ -72,6 +79,8 @@
 		CBF7F4E2778E54C8D404FA81 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/Dashboard/DashboardView.swift"; sourceTree = "<group>"; };
 		CD3D816A64A54B6C3E08781E /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/History/HistoryView.swift"; sourceTree = "<group>"; };
 		C0858C8536CD64AA3D431631 /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/History/SessionDetailView.swift"; sourceTree = "<group>"; };
+		111317C8D1B499B7F29E1913 /* ActiveSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/LiveSession/ActiveSessionView.swift"; sourceTree = "<group>"; };
+		A4D610BE0B18BCCDA24F2736 /* SessionSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/LiveSession/SessionSummaryView.swift"; sourceTree = "<group>"; };
 		E81A382EF490AEDC625F400E /* LogSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/LogSession/LogSessionView.swift"; sourceTree = "<group>"; };
 		CD0AF0DD0B72CD2D9A571E15 /* SafetyInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/Safety/SafetyInfoView.swift"; sourceTree = "<group>"; };
 		FA81A548C86552766DADD18F /* PrivacySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Views/Settings/PrivacySettingsView.swift"; sourceTree = "<group>"; };
@@ -79,6 +88,7 @@
 		B714AE17F5D767B2D922EC4C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "SessionLog/Info.plist"; sourceTree = "<group>"; };
 		02595954680C7EFAC9F156A3 /* AnalyticsServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogTests/AnalyticsServiceTests.swift"; sourceTree = "<group>"; };
 		9D38133CDF9454F6530D3336 /* ExportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogTests/ExportServiceTests.swift"; sourceTree = "<group>"; };
+		C722B53DDF3940FBE11FACAF /* LiveSessionManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogTests/LiveSessionManagerTests.swift"; sourceTree = "<group>"; };
 		B9F08A670899FC0BC1711E99 /* PrivacyLockManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogTests/PrivacyLockManagerTests.swift"; sourceTree = "<group>"; };
 		CD2CE80F43DFA580D4611B7B /* SessionLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogTests/SessionLogTests.swift"; sourceTree = "<group>"; };
 		FE7338B663E0CDAAD626CA14 /* SessionLogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLogUITests/SessionLogUITests.swift"; sourceTree = "<group>"; };
@@ -118,9 +128,11 @@
 				19ADFE9B64C90CF40E7EEC00,
 				F7B86B4D31EDA101A53AEB85,
 				6C7D72596BE60CB0900CC98E,
+				31C3F3C9A38DA283C34A2B0B,
 				AD247B231A5DF35CFD922D7F,
 				F5DCB783579DF97A30ADFDAF,
 				136B483B533BD91354AEE60F,
+				1ABCE7AE8FCD8E2C4ED30B0F,
 				FED1E67D70D13678FD946815,
 				8976F84CFAAABE7268290EDF,
 				ADCB2A30DE7FA6BD9D217A76,
@@ -133,11 +145,14 @@
 				CBF7F4E2778E54C8D404FA81,
 				CD3D816A64A54B6C3E08781E,
 				C0858C8536CD64AA3D431631,
+				111317C8D1B499B7F29E1913,
+				A4D610BE0B18BCCDA24F2736,
 				E81A382EF490AEDC625F400E,
 				CD0AF0DD0B72CD2D9A571E15,
 				FA81A548C86552766DADD18F,
 				02595954680C7EFAC9F156A3,
 				9D38133CDF9454F6530D3336,
+				C722B53DDF3940FBE11FACAF,
 				B9F08A670899FC0BC1711E99,
 				CD2CE80F43DFA580D4611B7B,
 				FE7338B663E0CDAAD626CA14,
@@ -276,9 +291,11 @@
 				CA4745932153525069822E0E /* RootView.swift in Sources */,
 				79C968B0DD4A08D1696F386D /* SessionLogApp.swift in Sources */,
 				5BC4C86CEF99B76D19312FCE /* SessionEntry.swift in Sources */,
+				0DDBD4F69DFB2CD38113A9C1 /* SessionStatus.swift in Sources */,
 				C640A4FE4AE650B9B3FF9E21 /* Symptom.swift in Sources */,
 				AA56625BAF824A62AE24306D /* AnalyticsService.swift in Sources */,
 				011B76B6D438F0C40B4831C2 /* ExportService.swift in Sources */,
+				EC996430E400E61C926AC19A /* LiveSessionManager.swift in Sources */,
 				2B863BC2D6C60855C454E217 /* PrivacyLockManager.swift in Sources */,
 				F2D8BA82E38C31EE64B36E7C /* Theme.swift in Sources */,
 				C0E933065602FE35E787B773 /* HistoryViewModel.swift in Sources */,
@@ -291,6 +308,8 @@
 				14AC29E84FE8CB584EFF45AE /* DashboardView.swift in Sources */,
 				8297DFAFF4E3588E39E26EAC /* HistoryView.swift in Sources */,
 				1FDEE018F2CA2AA2312B14BB /* SessionDetailView.swift in Sources */,
+				708E7182FFE2DB8E6BCF7241 /* ActiveSessionView.swift in Sources */,
+				7D3D67A9F6CDBA6D678B39DB /* SessionSummaryView.swift in Sources */,
 				94766E1AE34FA483623AA26F /* LogSessionView.swift in Sources */,
 				202765D66571C6B1AEF615DA /* SafetyInfoView.swift in Sources */,
 				6BB57066F81BED266E9327A3 /* PrivacySettingsView.swift in Sources */,
@@ -303,6 +322,7 @@
 			files = (
 				9E7ED184C19ED5FE8966170F /* AnalyticsServiceTests.swift in Sources */,
 				2E398F9385FB34681AA525AC /* ExportServiceTests.swift in Sources */,
+				5F9F5DE28A1CEF6ACC1B4EB4 /* LiveSessionManagerTests.swift in Sources */,
 				B0A0E9B6B3834D38A81F18A7 /* PrivacyLockManagerTests.swift in Sources */,
 				21BAE67F12D9B24CA3C54371 /* SessionLogTests.swift in Sources */,
 			);
