@@ -1,0 +1,176 @@
+import SwiftData
+import SwiftUI
+
+struct LogSessionView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var viewModel: SessionFormViewModel
+    var onSaved: (() -> Void)?
+
+    init(entryToEdit: SessionEntry? = nil, onSaved: (() -> Void)? = nil) {
+        _viewModel = State(initialValue: SessionFormViewModel(entry: entryToEdit))
+        self.onSaved = onSaved
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let error = viewModel.validationError {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.caution)
+                    }
+                    .listRowBackground(AppTheme.cautionMuted)
+                }
+
+                Section("Session Information") {
+                    DatePicker("Date & Time", selection: $viewModel.timestamp)
+
+                    HStack {
+                        Text("Duration (minutes)")
+                        Spacer()
+                        TextField("Optional", text: $viewModel.durationText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                    }
+
+                    HStack {
+                        Text("Number of hits")
+                        Spacer()
+                        TextField("Optional", text: $viewModel.hitCountText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Subjective Intensity")
+                            Spacer()
+                            Text("\(viewModel.subjectiveIntensity) / 10")
+                                .font(.headline.monospacedDigit())
+                                .foregroundStyle(AppTheme.accent)
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { Double(viewModel.subjectiveIntensity) },
+                                set: { viewModel.subjectiveIntensity = Int($0.rounded()) }
+                            ),
+                            in: 1...10,
+                            step: 1
+                        )
+                        .tint(AppTheme.accent)
+                        Text("Self-reported subjective experience only, not a measurement.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section {
+                    TextField(
+                        "Optional retrospective description",
+                        text: $viewModel.exposureNotes,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...6)
+                } header: {
+                    Text("Exposure Notes")
+                } footer: {
+                    Text("Optional free-text notes about context or exposure.")
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section {
+                    ForEach(Symptom.allCases) { symptom in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                viewModel.toggleSymptom(symptom)
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: symptom.systemImage)
+                                    .foregroundStyle(symptom.isSevere ? AppTheme.caution : AppTheme.secondaryAccent)
+                                    .frame(width: 24)
+                                Text(symptom.displayName)
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Spacer()
+                                if viewModel.selectedSymptoms.contains(symptom) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(AppTheme.accent)
+                                } else {
+                                    Image(systemName: "circle")
+                                        .foregroundStyle(AppTheme.textTertiary)
+                                }
+                            }
+                        }
+                        .accessibilityLabel(symptom.displayName)
+                        .accessibilityAddTraits(viewModel.selectedSymptoms.contains(symptom) ? .isSelected : [])
+                    }
+                } header: {
+                    Text("Symptoms Checklist")
+                } footer: {
+                    if viewModel.hasSevereSymptoms {
+                        Text("Some selected symptoms (such as racing heart, chest discomfort, shortness of breath, or confusion) should not be dismissed. Consider seeking appropriate medical guidance if you feel unwell. Logging symptoms is not a substitute for medical care.")
+                            .foregroundStyle(AppTheme.caution)
+                    } else {
+                        Text("Select all symptoms noticed retrospectively, or choose \"No symptoms noticed\".")
+                    }
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section("Additional Notes") {
+                    TextField(
+                        "Optional overall experience description",
+                        text: $viewModel.additionalNotes,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...8)
+                }
+                .listRowBackground(AppTheme.surface)
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle(viewModel.isEditing ? "Edit Entry" : "Log Session")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if viewModel.isEditing {
+                            dismiss()
+                        } else {
+                            viewModel.reset()
+                        }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let wasEditing = viewModel.isEditing
+        guard let entry = viewModel.applyChanges() else { return }
+
+        if !wasEditing {
+            modelContext.insert(entry)
+        }
+        try? modelContext.save()
+
+        if wasEditing {
+            dismiss()
+        } else {
+            viewModel.reset()
+            onSaved?()
+        }
+    }
+}

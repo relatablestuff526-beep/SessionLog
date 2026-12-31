@@ -1,0 +1,193 @@
+import SwiftData
+import SwiftUI
+
+struct SessionDetailView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    let entry: SessionEntry
+    @State private var showEditSheet = false
+    @State private var showDeleteConfirmation = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                CardView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.timestamp, style: .date)
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Text(entry.timestamp, style: .time)
+                                    .font(.subheadline)
+                                    .foregroundStyle(AppTheme.textSecondary)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("\(entry.subjectiveIntensity)/10")
+                                    .font(.title2.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(AppTheme.accent)
+                                Text("Subjective")
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.textTertiary)
+                            }
+                        }
+
+                        Divider().overlay(AppTheme.separator)
+
+                        HStack(spacing: 24) {
+                            if let duration = entry.formattedDuration {
+                                detailMetric(title: "Duration", value: duration)
+                            }
+                            if let hits = entry.hitCount {
+                                detailMetric(title: "Hits", value: "\(hits)")
+                            }
+                        }
+                    }
+                }
+
+                if !entry.symptoms.isEmpty {
+                    CardView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Recorded Symptoms")
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.textPrimary)
+
+                            FlowLayout(spacing: 8) {
+                                ForEach(entry.symptoms) { symptom in
+                                    SymptomBadge(symptom: symptom)
+                                }
+                            }
+
+                            if entry.hasSevereSymptoms {
+                                Text("If you are experiencing severe symptoms such as chest discomfort, racing heart, shortness of breath, or confusion, consider seeking appropriate medical guidance.")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.caution)
+                                    .padding(.top, 4)
+                            }
+                        }
+                    }
+                }
+
+                if let exposure = entry.exposureNotes {
+                    CardView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Exposure Notes")
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.textPrimary)
+                            Text(exposure)
+                                .font(.body)
+                                .foregroundStyle(AppTheme.textSecondary)
+                        }
+                    }
+                }
+
+                if let notes = entry.additionalNotes {
+                    CardView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Additional Notes")
+                                .font(.headline)
+                                .foregroundStyle(AppTheme.textPrimary)
+                            Text(notes)
+                                .font(.body)
+                                .foregroundStyle(AppTheme.textSecondary)
+                        }
+                    }
+                }
+            }
+            .padding(AppTheme.screenPadding)
+        }
+        .background(AppTheme.background.ignoresSafeArea())
+        .navigationTitle("Session Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        showEditSheet = true
+                    } label: {
+                        Label("Edit Entry", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        Label("Delete Entry", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        .sheet(isPresented: $showEditSheet) {
+            LogSessionView(entryToEdit: entry)
+        }
+        .confirmationDialog(
+            "Delete this session entry?",
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                modelContext.delete(entry)
+                try? modelContext.save()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This entry will be permanently removed from your device.")
+        }
+    }
+
+    private func detailMetric(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(AppTheme.textTertiary)
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(AppTheme.textPrimary)
+        }
+    }
+}
+
+/// Simple horizontal wrapping layout for symptom badges.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX + size.width > maxWidth, currentX > 0 {
+                currentX = 0
+                currentY += rowHeight + spacing
+                rowHeight = 0
+            }
+            currentX += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth, height: currentY + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var currentX = bounds.minX
+        var currentY = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX + size.width > bounds.maxX, currentX > bounds.minX {
+                currentX = bounds.minX
+                currentY += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: currentX, y: currentY), proposal: .unspecified)
+            currentX += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
