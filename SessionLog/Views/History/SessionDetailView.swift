@@ -12,91 +12,23 @@ struct SessionDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                CardView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(entry.timestamp, style: .date)
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Text(entry.timestamp, style: .time)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textSecondary)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(entry.subjectiveIntensity)/10")
-                                    .font(.title2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(AppTheme.accent)
-                                Text("Subjective")
-                                    .font(.caption2)
-                                    .foregroundStyle(AppTheme.textTertiary)
-                            }
-                        }
-
-                        Divider().overlay(AppTheme.separator)
-
-                        HStack(spacing: 24) {
-                            if let duration = entry.formattedDuration {
-                                detailMetric(title: "Duration", value: duration)
-                            }
-                            if let hits = entry.hitCount {
-                                detailMetric(title: "Hits", value: "\(hits)")
-                            }
-                            if let blinkers = entry.blinkerCount {
-                                detailMetric(title: "Blinkers", value: "\(blinkers)")
-                            }
-                        }
-                    }
-                }
+                headerCard
+                SessionTimelineView(entry: entry)
 
                 if !entry.symptoms.isEmpty {
-                    CardView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Recorded Symptoms")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
+                    symptomsCard
+                }
 
-                            FlowLayout(spacing: 8) {
-                                ForEach(entry.symptoms) { symptom in
-                                    SymptomBadge(symptom: symptom)
-                                }
-                            }
-
-                            if entry.hasSevereSymptoms {
-                                Text("If you are experiencing severe symptoms such as chest discomfort, racing heart, shortness of breath, or confusion, consider seeking appropriate medical guidance.")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.caution)
-                                    .padding(.top, 4)
-                            }
-                        }
-                    }
+                if entry.hasEnhancedContext {
+                    enhancedContextCard
                 }
 
                 if let exposure = entry.exposureNotes {
-                    CardView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Exposure Notes")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Text(exposure)
-                                .font(.body)
-                                .foregroundStyle(AppTheme.textSecondary)
-                        }
-                    }
+                    textSectionCard(title: "Exposure Notes", content: exposure)
                 }
 
                 if let notes = entry.additionalNotes {
-                    CardView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Additional Notes")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Text(notes)
-                                .font(.body)
-                                .foregroundStyle(AppTheme.textSecondary)
-                        }
-                    }
+                    textSectionCard(title: "Additional Notes", content: notes)
                 }
             }
             .padding(AppTheme.screenPadding)
@@ -137,7 +69,129 @@ struct SessionDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This entry will be permanently removed from your device.")
+            Text("This entry and its timeline will be permanently removed from your device.")
+        }
+    }
+
+    private var headerCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.timestamp, style: .date)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text(entry.effectiveStartDate, style: .time)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(entry.subjectiveIntensity)/10")
+                            .font(.title2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(AppTheme.accent)
+                        Text("Subjective")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.textTertiary)
+                    }
+                }
+
+                Divider().overlay(AppTheme.separator)
+
+                HStack(spacing: 24) {
+                    if let duration = entry.formattedDuration {
+                        detailMetric(title: "Duration", value: duration)
+                    }
+                    if let hits = entry.hitCount {
+                        detailMetric(title: "Hits", value: "\(hits)")
+                    }
+                    if let blinkers = entry.blinkerCount {
+                        detailMetric(title: "Blinkers", value: "\(blinkers)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var symptomsCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Recorded Symptoms")
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
+
+                FlowLayout(spacing: 8) {
+                    ForEach(entry.symptoms) { symptom in
+                        SymptomBadge(symptom: symptom)
+                    }
+                }
+
+                if entry.hasSevereSymptoms {
+                    Text("If you are experiencing severe symptoms such as chest discomfort, racing heart, shortness of breath, or confusion, consider seeking appropriate medical guidance.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.caution)
+                        .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private var enhancedContextCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Journal Context")
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
+
+                if let preMood = entry.preMood {
+                    contextRow(label: "Before Mood", value: preMood)
+                }
+                if let preStress = entry.preStressLevel {
+                    contextRow(label: "Before Stress", value: "\(preStress)/10")
+                }
+                if let preNotes = entry.preWellbeingNotes {
+                    contextRow(label: "Wellbeing Notes", value: preNotes)
+                }
+                if let postMood = entry.postMood {
+                    contextRow(label: "After Mood", value: postMood)
+                }
+                if let postExp = entry.postExperience {
+                    contextRow(label: "Experience", value: postExp)
+                }
+                if let postObs = entry.postObservations {
+                    contextRow(label: "Observations", value: postObs)
+                }
+                if let env = entry.environment {
+                    contextRow(label: "Environment", value: env)
+                }
+                if let act = entry.generalActivity {
+                    contextRow(label: "Activity", value: act)
+                }
+            }
+        }
+    }
+
+    private func textSectionCard(title: String, content: String) -> some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(content)
+                    .font(.body)
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+        }
+    }
+
+    private func contextRow(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(AppTheme.textTertiary)
+            Text(value)
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.textSecondary)
         }
     }
 

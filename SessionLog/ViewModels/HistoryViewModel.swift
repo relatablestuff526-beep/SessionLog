@@ -10,35 +10,77 @@ enum DateFilterOption: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Pure search and filter logic for the chronological session journal.
+enum IntensityFilterOption: String, CaseIterable, Identifiable {
+    case all = "Any intensity"
+    case low = "Low (1–3)"
+    case moderate = "Moderate (4–7)"
+    case high = "High (8–10)"
+
+    var id: String { rawValue }
+
+    func matches(_ intensity: Int) -> Bool {
+        switch self {
+        case .all: return true
+        case .low: return (1...3).contains(intensity)
+        case .moderate: return (4...7).contains(intensity)
+        case .high: return (8...10).contains(intensity)
+        }
+    }
+}
+
+enum HistorySortOrder: String, CaseIterable, Identifiable {
+    case newestFirst = "Newest first"
+    case oldestFirst = "Oldest first"
+
+    var id: String { rawValue }
+}
+
+/// Pure search, filter, and sort logic for the chronological session journal.
 @Observable
 final class HistoryViewModel {
     var searchText: String = ""
     var dateFilter: DateFilterOption = .all
     var selectedSymptomFilter: Symptom?
+    var intensityFilter: IntensityFilterOption = .all
+    var sortOrder: HistorySortOrder = .newestFirst
+
+    private static let searchDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
 
     func filteredEntries(from entries: [SessionEntry], now: Date = Date(), calendar: Calendar = .current) -> [SessionEntry] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        return entries
-            .filter { entry in
-                matchesDate(entry, now: now, calendar: calendar) &&
-                matchesSymptom(entry) &&
-                matchesSearch(entry, query: query)
-            }
-            .sorted { $0.timestamp > $1.timestamp }
+        let filtered = entries.filter { entry in
+            matchesDate(entry, now: now, calendar: calendar) &&
+            matchesSymptom(entry) &&
+            intensityFilter.matches(entry.subjectiveIntensity) &&
+            matchesSearch(entry, query: query)
+        }
+
+        switch sortOrder {
+        case .newestFirst:
+            return filtered.sorted { $0.timestamp > $1.timestamp }
+        case .oldestFirst:
+            return filtered.sorted { $0.timestamp < $1.timestamp }
+        }
     }
 
     func clearFilters() {
         searchText = ""
         dateFilter = .all
         selectedSymptomFilter = nil
+        intensityFilter = .all
     }
 
     var hasActiveFilters: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         dateFilter != .all ||
-        selectedSymptomFilter != nil
+        selectedSymptomFilter != nil ||
+        intensityFilter != .all
     }
 
     private func matchesDate(_ entry: SessionEntry, now: Date, calendar: Calendar) -> Bool {
@@ -63,10 +105,21 @@ final class HistoryViewModel {
 
     private func matchesSearch(_ entry: SessionEntry, query: String) -> Bool {
         guard !query.isEmpty else { return true }
-        if let exposure = entry.exposureNotes?.lowercased(), exposure.contains(query) {
-            return true
-        }
-        if let notes = entry.additionalNotes?.lowercased(), notes.contains(query) {
+
+        let fields: [String?] = [
+            entry.exposureNotes,
+            entry.additionalNotes,
+            entry.preMood,
+            entry.preWellbeingNotes,
+            entry.postMood,
+            entry.postExperience,
+            entry.postObservations,
+            entry.environment,
+            entry.generalActivity,
+            Self.searchDateFormatter.string(from: entry.timestamp)
+        ]
+
+        if fields.compactMap({ $0?.lowercased() }).contains(where: { $0.contains(query) }) {
             return true
         }
         if entry.symptoms.contains(where: { $0.displayName.lowercased().contains(query) }) {

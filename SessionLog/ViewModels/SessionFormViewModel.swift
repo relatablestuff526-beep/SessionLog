@@ -12,6 +12,20 @@ final class SessionFormViewModel {
     var exposureNotes: String = ""
     var selectedSymptoms: Set<Symptom> = []
     var additionalNotes: String = ""
+
+    // Enhanced v3.0 optional journal fields
+    var preMood: String = ""
+    var preStressLevel: Int = 5
+    var includePreStress: Bool = false
+    var preWellbeingNotes: String = ""
+
+    var postMood: String = ""
+    var postExperience: String = ""
+    var postObservations: String = ""
+
+    var environment: String = ""
+    var generalActivity: String = ""
+
     var validationError: String?
 
     private(set) var editingEntry: SessionEntry?
@@ -40,6 +54,20 @@ final class SessionFormViewModel {
         exposureNotes = entry.exposureNotes ?? ""
         selectedSymptoms = Set(entry.symptoms)
         additionalNotes = entry.additionalNotes ?? ""
+        preMood = entry.preMood ?? ""
+        if let stress = entry.preStressLevel {
+            includePreStress = true
+            preStressLevel = stress
+        } else {
+            includePreStress = false
+            preStressLevel = 5
+        }
+        preWellbeingNotes = entry.preWellbeingNotes ?? ""
+        postMood = entry.postMood ?? ""
+        postExperience = entry.postExperience ?? ""
+        postObservations = entry.postObservations ?? ""
+        environment = entry.environment ?? ""
+        generalActivity = entry.generalActivity ?? ""
         validationError = nil
     }
 
@@ -53,6 +81,15 @@ final class SessionFormViewModel {
         exposureNotes = ""
         selectedSymptoms = []
         additionalNotes = ""
+        preMood = ""
+        preStressLevel = 5
+        includePreStress = false
+        preWellbeingNotes = ""
+        postMood = ""
+        postExperience = ""
+        postObservations = ""
+        environment = ""
+        generalActivity = ""
         validationError = nil
     }
 
@@ -60,7 +97,6 @@ final class SessionFormViewModel {
         selectedSymptoms = Symptom.toggle(symptom, in: selectedSymptoms)
     }
 
-    /// Validates input and returns parsed optional numeric fields.
     func validate() -> (duration: Int?, hits: Int?, blinkers: Int?)? {
         validationError = nil
 
@@ -115,11 +151,17 @@ final class SessionFormViewModel {
             entry.hitCount = values.hits
             entry.blinkerCount = values.blinkers
             entry.subjectiveIntensity = subjectiveIntensity
-            entry.exposureNotes = exposureNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? nil : exposureNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+            entry.exposureNotes = Self.cleaned(exposureNotes)
             entry.symptoms = orderedSymptoms
-            entry.additionalNotes = additionalNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? nil : additionalNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+            entry.additionalNotes = Self.cleaned(additionalNotes)
+            entry.preMood = Self.cleaned(preMood)
+            entry.preStressLevel = includePreStress ? max(1, min(10, preStressLevel)) : nil
+            entry.preWellbeingNotes = Self.cleaned(preWellbeingNotes)
+            entry.postMood = Self.cleaned(postMood)
+            entry.postExperience = Self.cleaned(postExperience)
+            entry.postObservations = Self.cleaned(postObservations)
+            entry.environment = Self.cleaned(environment)
+            entry.generalActivity = Self.cleaned(generalActivity)
             entry.updatedAt = Date()
             return entry
         } else {
@@ -132,8 +174,21 @@ final class SessionFormViewModel {
                 exposureNotes: exposureNotes,
                 symptoms: orderedSymptoms,
                 additionalNotes: additionalNotes,
-                sessionStatus: .completed
+                sessionStatus: .completed,
+                preMood: preMood,
+                preStressLevel: includePreStress ? preStressLevel : nil,
+                preWellbeingNotes: preWellbeingNotes,
+                postMood: postMood,
+                postExperience: postExperience,
+                postObservations: postObservations,
+                environment: environment,
+                generalActivity: generalActivity
             )
         }
+    }
+
+    private static func cleaned(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }

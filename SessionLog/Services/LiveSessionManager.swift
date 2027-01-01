@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import UIKit
 
 /// Provides wall-clock and monotonic timestamps for accurate stopwatch calculations.
 protocol SessionClockProviding {
@@ -24,8 +25,8 @@ struct ActiveSessionSnapshot: Codable, Equatable {
     let blinkerCount: Int
 }
 
-/// Manages the lifecycle, monotonic/wall-clock stopwatch, counters, and persistence
-/// of the single active live session.
+/// Manages the lifecycle, monotonic/wall-clock stopwatch, counters, persisted timeline events,
+/// and recovery of the single active live session.
 @Observable
 final class LiveSessionManager {
     private static let snapshotKey = "sessionlog.activeSessionSnapshot"
@@ -33,7 +34,6 @@ final class LiveSessionManager {
     private let defaults: UserDefaults
     private let clock: SessionClockProviding
 
-    /// Optional in-memory monotonic anchor for the current foreground/boot run.
     private var monotonicRunStart: TimeInterval?
     private var accumulatedActiveBeforeResume: TimeInterval = 0
 
@@ -43,6 +43,7 @@ final class LiveSessionManager {
 
     var isPresentingActiveSession: Bool = false
     var isPresentingSummary: Bool = false
+    var hapticsEnabled: Bool = true
 
     init(
         defaults: UserDefaults = .standard,
@@ -68,8 +69,6 @@ final class LiveSessionManager {
         activeEntry?.sessionStartDate ?? activeEntry?.timestamp
     }
 
-    /// Computes accurate elapsed active time in seconds from persisted timestamps
-    /// (plus monotonic delta while actively running in the same process).
     func currentElapsed(at wallNow: Date? = nil, monotonicNow: TimeInterval? = nil) -> TimeInterval {
         guard let entry = activeEntry, let start = entry.sessionStartDate else {
             return 0
@@ -94,7 +93,6 @@ final class LiveSessionManager {
                 let monoDelta = nowMono - monoStart
                 if monoDelta >= 0 {
                     let monoElapsed = accumulatedActiveBeforeResume + monoDelta
-                    // Guard against clock skew while still trusting wall clock across sleep/reboot.
                     if abs(monoElapsed - wallElapsed) < 2.0 {
                         return max(0, monoElapsed)
                     }
@@ -102,6 +100,15 @@ final class LiveSessionManager {
             }
             return wallElapsed
         }
+    }
+
+    func currentPausedDuration(at wallNow: Date? = nil) -> TimeInterval {
+        guard let entry = activeEntry else { return 0 }
+        let nowWall = wallNow ?? clock.now()
+        if status == .paused, let pausedAt = entry.pausedAt {
+            return max(0, entry.accumulatedPausedDuration + max(0, nowWall.timeIntervalSince(pausedAt)))
+        }
+        return max(0, entry.accumulatedPausedDuration)
     }
 
     /// Starts a new live session unless one is already active or paused (prevents duplicates).
@@ -112,7 +119,6 @@ final class LiveSessionManager {
             return existing
         }
 
-        // Also guard against an existing active/paused record already stored in SwiftData.
         if let persisted = fetchInProgressEntry(in: context) {
             adopt(entry: persisted)
             isPresentingActiveSession = true
@@ -138,6 +144,7 @@ final class LiveSessionManager {
         )
 
         context.insert(entry)
+        appendTimelineEvent(type: .started, at: now, to: entry, in: context)
         try? context.save()
 
         activeEntry = entry
@@ -145,6 +152,7 @@ final class LiveSessionManager {
         accumulatedActiveBeforeResume = 0
         monotonicRunStart = clock.monotonicNow()
         persistSnapshot(for: entry)
+        triggerHaptic(.medium)
         isPresentingActiveSession = true
         return entry
     }
@@ -159,36 +167,51 @@ final class LiveSessionManager {
         entry.elapsedDuration = elapsed
         entry.sessionStatus = .paused
         entry.updatedAt = now
+        appendTimelineEvent(
+            type: .paused,
+            at: now,
+            detail: "Elapsed \(SessionEntry.formatElapsedDuration(elapsed))",
+            to: entry,
+            in: context
+        )
         try? context.save()
 
         status = .paused
         accumulatedActiveBeforeResume = elapsed
         monotonicRunStart = nil
         persistSnapshot(for: entry)
+        triggerHaptic(.light)
     }
 
     func resumeSession(in context: ModelContext) {
         guard let entry = activeEntry, status == .paused else { return }
 
         let now = clock.now()
+        var pauseDelta: TimeInterval = 0
         if let pausedAt = entry.pausedAt {
-            let pauseDelta = max(0, now.timeIntervalSince(pausedAt))
+            pauseDelta = max(0, now.timeIntervalSince(pausedAt))
             entry.accumulatedPausedDuration += pauseDelta
         }
 
         entry.pausedAt = nil
         entry.sessionStatus = .active
         entry.updatedAt = now
+        appendTimelineEvent(
+            type: .resumed,
+            at: now,
+            detail: pauseDelta > 0 ? "Paused \(SessionEntry.formatElapsedDuration(pauseDelta))" : nil,
+            to: entry,
+            in: context
+        )
         try? context.save()
 
         status = .active
         accumulatedActiveBeforeResume = currentElapsed(at: now, monotonicNow: clock.monotonicNow())
         monotonicRunStart = clock.monotonicNow()
         persistSnapshot(for: entry)
+        triggerHaptic(.light)
     }
 
-    /// Ends the active/paused session, calculates final elapsed time, saves it as completed,
-    /// and prepares the completion summary.
     @discardableResult
     func endSession(in context: ModelContext) -> SessionEntry? {
         guard let entry = activeEntry, hasActiveOrPausedSession else { return nil }
@@ -206,6 +229,13 @@ final class LiveSessionManager {
         entry.durationMinutes = finalElapsed > 0 ? max(1, Int((finalElapsed / 60).rounded())) : nil
         entry.sessionStatus = .completed
         entry.updatedAt = now
+        appendTimelineEvent(
+            type: .ended,
+            at: now,
+            detail: "Total \(SessionEntry.formatElapsedDuration(finalElapsed))",
+            to: entry,
+            in: context
+        )
         try? context.save()
 
         clearSnapshot()
@@ -216,29 +246,32 @@ final class LiveSessionManager {
         accumulatedActiveBeforeResume = 0
         isPresentingActiveSession = false
         isPresentingSummary = true
+        triggerHaptic(.medium)
         return entry
     }
 
     func incrementHit(in context: ModelContext) {
         updateCounter(keyPath: \.hitCount, delta: 1, in: context)
+        triggerHaptic(.light)
     }
 
     func decrementHit(in context: ModelContext) {
         updateCounter(keyPath: \.hitCount, delta: -1, in: context)
+        triggerHaptic(.light)
     }
 
     func incrementBlinker(in context: ModelContext) {
         updateCounter(keyPath: \.blinkerCount, delta: 1, in: context)
+        triggerHaptic(.light)
     }
 
     func decrementBlinker(in context: ModelContext) {
         updateCounter(keyPath: \.blinkerCount, delta: -1, in: context)
+        triggerHaptic(.light)
     }
 
-    /// Restores any active or paused session from SwiftData (with snapshot fallback safety).
     func restoreActiveSession(in context: ModelContext) {
         guard let entry = fetchInProgressEntry(in: context) else {
-            // Clean up any stale snapshot if no active entry remains in SwiftData.
             clearSnapshot()
             activeEntry = nil
             status = .notStarted
@@ -246,7 +279,6 @@ final class LiveSessionManager {
             return
         }
 
-        // Apply snapshot counter/pause recovery only if matching the same session ID.
         if let snapshot = loadSnapshot(), snapshot.sessionID == entry.id {
             if (entry.hitCount ?? 0) == 0 && snapshot.hitCount > 0 {
                 entry.hitCount = snapshot.hitCount
@@ -264,7 +296,6 @@ final class LiveSessionManager {
         adopt(entry: entry)
     }
 
-    /// Re-anchors monotonic time against persisted wall-clock timestamps on foreground return.
     func recalculateForForeground() {
         guard let entry = activeEntry, status == .active else { return }
         let now = clock.now()
@@ -286,6 +317,20 @@ final class LiveSessionManager {
     }
 
     // MARK: - Private Helpers
+
+    private func appendTimelineEvent(
+        type: TimelineEventType,
+        at timestamp: Date,
+        detail: String? = nil,
+        to entry: SessionEntry,
+        in context: ModelContext
+    ) {
+        let event = TimelineEvent(type: type, timestamp: timestamp, detail: detail, session: entry)
+        context.insert(event)
+        var events = entry.timelineEvents ?? []
+        events.append(event)
+        entry.timelineEvents = events
+    }
 
     private func adopt(entry: SessionEntry) {
         activeEntry = entry
@@ -346,5 +391,11 @@ final class LiveSessionManager {
 
     private func clearSnapshot() {
         defaults.removeObject(forKey: Self.snapshotKey)
+    }
+
+    private func triggerHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        guard hapticsEnabled else { return }
+        let generator = UIImpactFeedbackGenerator(style: style)
+        generator.impactOccurred()
     }
 }

@@ -23,7 +23,7 @@ struct HistoryView: View {
                         description: Text(
                             viewModel.hasActiveFilters
                             ? "Try adjusting your search or filters."
-                            : "Entries you log will appear here in chronological order."
+                            : "Completed sessions will appear here in chronological order."
                         )
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,7 +51,27 @@ struct HistoryView: View {
             }
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("History")
-            .searchable(text: $viewModel.searchText, prompt: "Search notes or symptoms")
+            .searchable(text: $viewModel.searchText, prompt: "Search notes, date, or symptoms")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(HistorySortOrder.allCases) { order in
+                            Button {
+                                viewModel.sortOrder = order
+                            } label: {
+                                if viewModel.sortOrder == order {
+                                    Label(order.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Text(order.rawValue)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .accessibilityLabel("Sort entries")
+                    }
+                }
+            }
             .confirmationDialog(
                 "Delete this session entry?",
                 isPresented: Binding(
@@ -71,7 +91,7 @@ struct HistoryView: View {
                     entryToDelete = nil
                 }
             } message: {
-                Text("This entry will be permanently removed from your device.")
+                Text("This entry and its timeline will be permanently removed from your device.")
             }
         }
     }
@@ -96,6 +116,26 @@ struct HistoryView: View {
                         title: viewModel.dateFilter.rawValue,
                         systemImage: "calendar",
                         active: viewModel.dateFilter != .all
+                    )
+                }
+
+                Menu {
+                    ForEach(IntensityFilterOption.allCases) { option in
+                        Button {
+                            viewModel.intensityFilter = option
+                        } label: {
+                            if viewModel.intensityFilter == option {
+                                Label(option.rawValue, systemImage: "checkmark")
+                            } else {
+                                Text(option.rawValue)
+                            }
+                        }
+                    }
+                } label: {
+                    filterChip(
+                        title: viewModel.intensityFilter.rawValue,
+                        systemImage: "slider.horizontal.3",
+                        active: viewModel.intensityFilter != .all
                     )
                 }
 
@@ -167,7 +207,7 @@ private struct HistoryRowView: View {
                     Text(entry.timestamp, style: .date)
                         .font(.headline)
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text(entry.timestamp, style: .time)
+                    Text(entry.effectiveStartDate, style: .time)
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
                 }

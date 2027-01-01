@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.0.0)'
+        description: 'Release tag (e.g. v3.0.0)'
         required: false
-        default: 'v2.0.0'
+        default: 'v3.0.0'
 
 permissions:
   contents: write
@@ -24,13 +24,15 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Build unsigned iOS app (iphoneos)
+      - name: Build unsigned iOS app (arm64 iphoneos)
         run: |
           xcodebuild build \
             -project SessionLog.xcodeproj \
             -scheme SessionLog \
             -configuration Release \
             -sdk iphoneos \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -43,14 +45,22 @@ jobs:
           cd build
           zip -r SessionLog-unsigned.ipa Payload
 
+      - name: Upload IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SessionLog-unsigned-ipa
+          path: build/SessionLog-unsigned.ipa
+          if-no-files-found: error
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            TAG="v1.0.0"
+            TAG="v3.0.0"
           fi
+          NOTES="SessionLog $TAG — Unsigned arm64 iOS build.\n\nIncludes redesigned 5-tab interface (Home, History, Calendar, Insights, Settings), persisted session timelines, interactive monthly calendar, Swift Charts insights with selectable time ranges, enhanced journal entries, privacy center, and light/dark appearance support.\n\nRequires signing/sideloading (e.g. AltStore or Sideloadly) to install on a physical iPhone."
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "SessionLog $TAG" --notes "Unsigned iOS build (requires signing/sideloading to install on a physical iPhone)."
+            gh release create "$TAG" --title "SessionLog $TAG" --notes "$(printf '%b' "$NOTES")"
           gh release upload "$TAG" build/SessionLog-unsigned.ipa --clobber

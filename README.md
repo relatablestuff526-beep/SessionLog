@@ -1,23 +1,25 @@
-# SessionLog 2.0
+# SessionLog 3.0 — Premium Edition
 
-A minimalist, private, local-first iOS journal for **live** and **retrospective** cannabis session tracking, subjective experiences, and symptoms. Built with SwiftUI, SwiftData, and Swift Charts with zero third-party dependencies.
+A minimalist, private, local-first iOS journal for live and retrospective session tracking, timelines, calendar navigation, and informational analytics. Built exclusively with native Apple frameworks (SwiftUI, SwiftData, Swift Charts, LocalAuthentication) and zero third-party dependencies.
 
 SessionLog is neutral and harm-reduction-oriented. It does not encourage consumption, recommend doses, optimize intoxication, or gamify substance use.
 
-## What's New in 2.0
+## What's New in 3.0
 
-- **Live Session Tracking:** Start, pause, resume, and end live sessions with `Not Started`, `Active`, `Paused`, and `Completed` lifecycle states.
-- **Accurate Timestamp-Based Stopwatch:** Uses monotonic uptime plus persisted wall-clock timestamps so elapsed time remains accurate across backgrounding, device lock, and app termination.
-- **Independent Event Counters:** Dedicated Hit Counter and Blinker Counter with large OLED numerals, increment/decrement controls, and strict non-negative clamping.
-- **Completion Summary:** Review start/end timestamps, total elapsed duration, hits, blinkers, subjective intensity (1–10), symptoms checklist, and personal notes before saving.
-- **Dashboard Integration:** Shows a live Active/Paused Session card with stopwatch, counters, and Resume/View action while a session is in progress.
-- **Recovery & Duplicate Prevention:** Persists active state in SwiftData plus a lightweight snapshot to prevent duplicate active or completed records.
+- **5-Tab Native Navigation:** Home, History, Calendar, Insights, and Settings with a persistent `ActiveSessionBanner` while a session is in progress.
+- **Redesigned Home Dashboard:** Greeting, current date, total sessions, total journal time, active session card (or Start Session), personal insights, 7-day weekly overview chart, 3 most recent sessions, and symptom observations.
+- **Persisted Session Timelines:** Vertical timeline on every session showing `started`, `paused`, `resumed`, and `ended` events with timestamps, elapsed/paused durations, and counters.
+- **Interactive Monthly Calendar:** Month navigation, session dot indicators, today highlight, selected-day list, empty states, and monthly summary.
+- **Insights (Swift Charts):** Selectable `7D / 30D / 90D / All` time ranges, sessions per week/month, subjective intensity history, duration history, symptom frequency, and descriptive symptom co-occurrence.
+- **Enhanced Journal Entries:** Optional Before Session, After Session, and Additional Context fields.
+- **Upgraded History:** Search notes/dates/context/symptoms, filter by date/intensity/symptom, sort newest or oldest first.
+- **Privacy Center & Settings:** Adaptive System/Dark/Light theme, selectable accent presets, haptics/stopwatch/calendar preferences, honest local-only storage & backup disclosure, Face ID lock, JSON/CSV export, and confirmed deletion.
 
 ## Requirements
 
 - Xcode 15.0 or later (Swift 5.9+)
 - iOS 17.0+ deployment target
-- No third-party dependencies, API keys, or backend required
+- Zero third-party dependencies, API keys, or backend required
 
 ## Build & Run
 
@@ -27,7 +29,7 @@ SessionLog is neutral and harm-reduction-oriented. It does not encourage consump
 
 ## Running Tests
 
-Press `Cmd + U` in Xcode, or run from the command line on macOS:
+Press `Cmd + U` in Xcode, or run on macOS:
 
 ```bash
 xcodebuild test \
@@ -35,23 +37,3 @@ xcodebuild test \
   -scheme SessionLog \
   -destination 'platform=iOS Simulator,name=iPhone 15,OS=latest'
 ```
-
-## Architecture
-
-- `SessionLog/App/` — `SessionLogApp` entry point and 3-tab `RootView` (hosts `LiveSessionManager`)
-- `SessionLog/Models/` — SwiftData `SessionEntry`, `SessionStatus`, and `Symptom`
-- `SessionLog/Theme/` — OLED dark-mode palette and layout constants
-- `SessionLog/Services/` — `LiveSessionManager`, `AnalyticsService`, `ExportService` (JSON/CSV), and `PrivacyLockManager`
-- `SessionLog/ViewModels/` — `SessionFormViewModel` and `HistoryViewModel`
-- `SessionLog/Views/` — Dashboard, Active Session, Session Summary, Log Session, History, Detail, Analytics, Safety Info, and Privacy Settings
-- `SessionLogTests/` — Unit tests for persistence, CRUD, validation, filtering, analytics, export, privacy lock, and live session lifecycle
-- `SessionLogUITests/` — UI tests verifying launch, tab navigation, and live session controls
-- `docs/DATA_MODEL.md` — Detailed schema and migration documentation
-
-## Privacy
-
-- All journal entries stay on-device in SwiftData.
-- No analytics tracking, no advertising, and no automatic cloud uploads.
-- Optional Face ID / device passcode lock.
-- User-initiated JSON and CSV export.
-- Explicit confirmation required before deleting individual entries or all records.

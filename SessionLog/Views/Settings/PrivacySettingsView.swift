@@ -15,13 +15,16 @@ struct PrivacySettingsView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Private & On-Device", systemImage: "lock.fill")
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Local-Only Storage", systemImage: "lock.fill")
                         .font(.headline)
                         .foregroundStyle(AppTheme.accent)
-                    Text("All records remain locally on this device. SessionLog has no analytics tracking, no advertising, and no automatic cloud uploads.")
+                    Text("All journal records remain on this device in SwiftData. SessionLog has no advertising, no tracking analytics, no external data transmission, and no automatic cloud uploads.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textSecondary)
+                    Text("Note: SwiftData stores are not automatically application-level encrypted. Depending on your iOS settings, system-level device backups (such as encrypted iCloud or Finder backups) may include local app data.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textTertiary)
                 }
                 .padding(.vertical, 4)
             }
@@ -79,7 +82,7 @@ struct PrivacySettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(AppTheme.background.ignoresSafeArea())
-        .navigationTitle("Privacy & Data")
+        .navigationTitle("Privacy Center")
         .navigationBarTitleDisplayMode(.large)
         .confirmationDialog(
             "Delete all journal entries?",
@@ -91,7 +94,7 @@ struct PrivacySettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently removes all session records from this device. This action cannot be undone.")
+            Text("This permanently removes all session records and timelines from this device. This action cannot be undone.")
         }
         .sheet(isPresented: $showShareSheet) {
             if let exportURL {

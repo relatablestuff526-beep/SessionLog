@@ -166,6 +166,33 @@ struct LogSessionView: View {
                 }
                 .listRowBackground(AppTheme.surface)
 
+                Section("Before Session (Optional)") {
+                    TextField("Mood before session", text: $viewModel.preMood)
+                    Toggle("Record stress level", isOn: $viewModel.includePreStress)
+                        .tint(AppTheme.accent)
+                    if viewModel.includePreStress {
+                        Stepper("Stress level: \(viewModel.preStressLevel)/10", value: $viewModel.preStressLevel, in: 1...10)
+                    }
+                    TextField("General wellbeing notes", text: $viewModel.preWellbeingNotes, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section("After Session (Optional)") {
+                    TextField("Mood after session", text: $viewModel.postMood)
+                    TextField("Subjective experience", text: $viewModel.postExperience, axis: .vertical)
+                        .lineLimit(2...4)
+                    TextField("Personal observations", text: $viewModel.postObservations, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section("Additional Context (Optional)") {
+                    TextField("Environment", text: $viewModel.environment)
+                    TextField("General activity", text: $viewModel.generalActivity)
+                }
+                .listRowBackground(AppTheme.surface)
+
                 Section("Additional Notes") {
                     TextField(
                         "Optional overall experience description",

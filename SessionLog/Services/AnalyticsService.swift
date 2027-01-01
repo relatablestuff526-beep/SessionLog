@@ -1,11 +1,57 @@
 import Foundation
 
+enum AnalyticsTimeRange: String, CaseIterable, Identifiable {
+    case sevenDays = "7D"
+    case thirtyDays = "30D"
+    case ninetyDays = "90D"
+    case allTime = "All"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .sevenDays: return "7 Days"
+        case .thirtyDays: return "30 Days"
+        case .ninetyDays: return "90 Days"
+        case .allTime: return "All Time"
+        }
+    }
+
+    func filter(_ entries: [SessionEntry], now: Date = Date(), calendar: Calendar = .current) -> [SessionEntry] {
+        switch self {
+        case .sevenDays:
+            guard let cutoff = calendar.date(byAdding: .day, value: -7, to: now) else { return entries }
+            return entries.filter { $0.timestamp >= cutoff }
+        case .thirtyDays:
+            guard let cutoff = calendar.date(byAdding: .day, value: -30, to: now) else { return entries }
+            return entries.filter { $0.timestamp >= cutoff }
+        case .ninetyDays:
+            guard let cutoff = calendar.date(byAdding: .day, value: -90, to: now) else { return entries }
+            return entries.filter { $0.timestamp >= cutoff }
+        case .allTime:
+            return entries
+        }
+    }
+}
+
 struct WeeklyBucket: Identifiable, Equatable {
     let weekStart: Date
     let label: String
     let count: Int
+    var totalMinutes: Int = 0
+    var averageIntensity: Double = 0
 
     var id: Date { weekStart }
+}
+
+struct MonthlyBucket: Identifiable, Equatable {
+    let monthStart: Date
+    let label: String
+    let count: Int
+    let totalMinutes: Int
+    let averageIntensity: Double
+
+    var id: Date { monthStart }
 }
 
 struct SymptomFrequency: Identifiable, Equatable {
@@ -13,6 +59,15 @@ struct SymptomFrequency: Identifiable, Equatable {
     let count: Int
 
     var id: Symptom { symptom }
+}
+
+struct SymptomCoOccurrence: Identifiable, Equatable {
+    let first: Symptom
+    let second: Symptom
+    let count: Int
+
+    var id: String { "\(first.rawValue)|\(second.rawValue)" }
+    var displayLabel: String { "\(first.displayName) + \(second.displayName)" }
 }
 
 struct IntensityPoint: Identifiable, Equatable {
@@ -37,6 +92,23 @@ enum AnalyticsService {
         completedEntries(from: entries).filter { calendar.isDate($0.timestamp, inSameDayAs: now) }.count
     }
 
+    static func totalJournalDurationSeconds(from entries: [SessionEntry]) -> TimeInterval {
+        completedEntries(from: entries).reduce(0) { $0 + $1.effectiveDurationSeconds }
+    }
+
+    static func averageDurationMinutes(from entries: [SessionEntry]) -> Double? {
+        let durations = completedEntries(from: entries).compactMap(\.effectiveDurationMinutes)
+        guard !durations.isEmpty else { return nil }
+        return Double(durations.reduce(0, +)) / Double(durations.count)
+    }
+
+    static func averageIntensity(from entries: [SessionEntry]) -> Double? {
+        let completed = completedEntries(from: entries)
+        guard !completed.isEmpty else { return nil }
+        let sum = completed.reduce(0) { $0 + $1.subjectiveIntensity }
+        return Double(sum) / Double(completed.count)
+    }
+
     static func weeklySessionCounts(
         from entries: [SessionEntry],
         weeksBack: Int = 8,
@@ -57,8 +129,59 @@ enum AnalyticsService {
                   let weekEnd = calendar.date(byAdding: .weekOfYear, value: 1, to: weekStart) else {
                 continue
             }
-            let count = completed.filter { $0.timestamp >= weekStart && $0.timestamp < weekEnd }.count
-            buckets.append(WeeklyBucket(weekStart: weekStart, label: formatter.string(from: weekStart), count: count))
+            let matching = completed.filter { $0.timestamp >= weekStart && $0.timestamp < weekEnd }
+            let minutes = matching.compactMap(\.effectiveDurationMinutes).reduce(0, +)
+            let avgIntensity = matching.isEmpty
+                ? 0
+                : Double(matching.reduce(0) { $0 + $1.subjectiveIntensity }) / Double(matching.count)
+            buckets.append(
+                WeeklyBucket(
+                    weekStart: weekStart,
+                    label: formatter.string(from: weekStart),
+                    count: matching.count,
+                    totalMinutes: minutes,
+                    averageIntensity: avgIntensity
+                )
+            )
+        }
+        return buckets
+    }
+
+    static func monthlySessionCounts(
+        from entries: [SessionEntry],
+        monthsBack: Int = 6,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [MonthlyBucket] {
+        guard monthsBack > 0 else { return [] }
+        let completed = completedEntries(from: entries)
+
+        let comps = calendar.dateComponents([.year, .month], from: now)
+        let currentMonthStart = calendar.date(from: comps) ?? calendar.startOfDay(for: now)
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.dateFormat = "MMM"
+
+        var buckets: [MonthlyBucket] = []
+        for offset in stride(from: monthsBack - 1, through: 0, by: -1) {
+            guard let monthStart = calendar.date(byAdding: .month, value: -offset, to: currentMonthStart),
+                  let monthEnd = calendar.date(byAdding: .month, value: 1, to: monthStart) else {
+                continue
+            }
+            let matching = completed.filter { $0.timestamp >= monthStart && $0.timestamp < monthEnd }
+            let minutes = matching.compactMap(\.effectiveDurationMinutes).reduce(0, +)
+            let avgIntensity = matching.isEmpty
+                ? 0
+                : Double(matching.reduce(0) { $0 + $1.subjectiveIntensity }) / Double(matching.count)
+            buckets.append(
+                MonthlyBucket(
+                    monthStart: monthStart,
+                    label: formatter.string(from: monthStart),
+                    count: matching.count,
+                    totalMinutes: minutes,
+                    averageIntensity: avgIntensity
+                )
+            )
         }
         return buckets
     }
@@ -96,6 +219,31 @@ enum AnalyticsService {
                 if lhs.count != rhs.count { return lhs.count > rhs.count }
                 return lhs.symptom.displayName < rhs.symptom.displayName
             }
+    }
+
+    /// Computes descriptive pairs of symptoms recorded together in the same session.
+    /// Does not imply causation.
+    static func symptomCoOccurrences(from entries: [SessionEntry], limit: Int = 6) -> [SymptomCoOccurrence] {
+        var pairCounts: [String: (Symptom, Symptom, Int)] = [:]
+        for entry in completedEntries(from: entries) {
+            let active = entry.symptoms.filter { $0 != .noneNoticed }.sorted { $0.rawValue < $1.rawValue }
+            guard active.count >= 2 else { continue }
+            for i in 0..<(active.count - 1) {
+                for j in (i + 1)..<active.count {
+                    let key = "\(active[i].rawValue)|\(active[j].rawValue)"
+                    let existing = pairCounts[key]?.2 ?? 0
+                    pairCounts[key] = (active[i], active[j], existing + 1)
+                }
+            }
+        }
+        return pairCounts.values
+            .map { SymptomCoOccurrence(first: $0.0, second: $0.1, count: $0.2) }
+            .sorted { lhs, rhs in
+                if lhs.count != rhs.count { return lhs.count > rhs.count }
+                return lhs.displayLabel < rhs.displayLabel
+            }
+            .prefix(limit)
+            .map { $0 }
     }
 
     static func intensityHistory(from entries: [SessionEntry]) -> [IntensityPoint] {

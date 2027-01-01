@@ -7,10 +7,15 @@ struct SessionLogApp: App {
 
     init() {
         do {
-            let schema = Schema([SessionEntry.self])
+            let schema = Schema(versionedSchema: SessionLogSchemaV3.self)
             let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            self.modelContainer = try ModelContainer(for: schema, configurations: [configuration])
+            self.modelContainer = try ModelContainer(
+                for: schema,
+                migrationPlan: SessionLogMigrationPlan.self,
+                configurations: [configuration]
+            )
         } catch {
+            // Never silently wipe user data on migration error.
             fatalError("Failed to initialize SwiftData ModelContainer: \(error)")
         }
     }

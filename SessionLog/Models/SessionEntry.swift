@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// A single retrospective or live-tracked journal entry stored locally via SwiftData.
-/// All new v2.0 properties have safe defaults for lightweight migration of legacy records.
+/// All v2.0 and v3.0 properties are optional or defaulted for non-destructive lightweight migration.
 @Model
 final class SessionEntry {
     @Attribute(.unique) var id: UUID
@@ -21,18 +21,28 @@ final class SessionEntry {
 
     // MARK: - Live Session v2.0 Properties (defaulted for legacy record migration)
 
-    /// Wall-clock start timestamp for a live session. Falls back to `timestamp` for legacy records.
     var sessionStartDate: Date?
-    /// Wall-clock end timestamp when a live session is completed.
     var sessionEndDate: Date?
-    /// Total active elapsed duration in seconds (excluding paused intervals).
     var elapsedDuration: TimeInterval = 0
-    /// Backing raw string for `SessionStatus`. Legacy records default to `.completed`.
     var sessionStatusRawValue: String = SessionStatus.completed.rawValue
-    /// Wall-clock timestamp when the session was most recently paused (nil if running/completed).
     var pausedAt: Date?
-    /// Total accumulated paused duration in seconds across all pause/resume cycles.
     var accumulatedPausedDuration: TimeInterval = 0
+
+    // MARK: - Enhanced Journal v3.0 Properties (all optional for safe migration)
+
+    var preMood: String?
+    var preStressLevel: Int?
+    var preWellbeingNotes: String?
+
+    var postMood: String?
+    var postExperience: String?
+    var postObservations: String?
+
+    var environment: String?
+    var generalActivity: String?
+
+    @Relationship(deleteRule: .cascade, inverse: \TimelineEvent.session)
+    var timelineEvents: [TimelineEvent]? = []
 
     init(
         id: UUID = UUID(),
@@ -51,7 +61,15 @@ final class SessionEntry {
         elapsedDuration: TimeInterval = 0,
         sessionStatus: SessionStatus = .completed,
         pausedAt: Date? = nil,
-        accumulatedPausedDuration: TimeInterval = 0
+        accumulatedPausedDuration: TimeInterval = 0,
+        preMood: String? = nil,
+        preStressLevel: Int? = nil,
+        preWellbeingNotes: String? = nil,
+        postMood: String? = nil,
+        postExperience: String? = nil,
+        postObservations: String? = nil,
+        environment: String? = nil,
+        generalActivity: String? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -70,6 +88,15 @@ final class SessionEntry {
         self.sessionStatusRawValue = sessionStatus.rawValue
         self.pausedAt = pausedAt
         self.accumulatedPausedDuration = max(0, accumulatedPausedDuration)
+        self.preMood = Self.normalizedOptional(preMood)
+        self.preStressLevel = preStressLevel.map { max(1, min(10, $0)) }
+        self.preWellbeingNotes = Self.normalizedOptional(preWellbeingNotes)
+        self.postMood = Self.normalizedOptional(postMood)
+        self.postExperience = Self.normalizedOptional(postExperience)
+        self.postObservations = Self.normalizedOptional(postObservations)
+        self.environment = Self.normalizedOptional(environment)
+        self.generalActivity = Self.normalizedOptional(generalActivity)
+        self.timelineEvents = []
     }
 
     var sessionStatus: SessionStatus {
@@ -86,6 +113,16 @@ final class SessionEntry {
 
     var effectiveStartDate: Date {
         sessionStartDate ?? timestamp
+    }
+
+    var sortedTimelineEvents: [TimelineEvent] {
+        (timelineEvents ?? []).sorted { $0.timestamp < $1.timestamp }
+    }
+
+    var hasEnhancedContext: Bool {
+        preMood != nil || preStressLevel != nil || preWellbeingNotes != nil ||
+        postMood != nil || postExperience != nil || postObservations != nil ||
+        environment != nil || generalActivity != nil
     }
 
     var symptoms: [Symptom] {
@@ -128,15 +165,32 @@ final class SessionEntry {
         return nil
     }
 
-    static func formatElapsedDuration(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
+    var effectiveDurationSeconds: TimeInterval {
+        if elapsedDuration > 0 {
+            return elapsedDuration
+        }
+        if let minutes = durationMinutes, minutes > 0 {
+            return TimeInterval(minutes * 60)
+        }
+        return 0
+    }
+
+    static func formatElapsedDuration(_ seconds: TimeInterval, showTenths: Bool = false) -> String {
+        let clamped = max(0, seconds)
+        let total = Int(clamped.rounded(.down))
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
+        let tenths = Int((clamped - Double(total)) * 10) % 10
+
         if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+            return showTenths
+                ? String(format: "%d:%02d:%02d.%d", hours, minutes, secs, tenths)
+                : String(format: "%d:%02d:%02d", hours, minutes, secs)
         }
-        return String(format: "%02d:%02d", minutes, secs)
+        return showTenths
+            ? String(format: "%02d:%02d.%d", minutes, secs, tenths)
+            : String(format: "%02d:%02d", minutes, secs)
     }
 
     private static func normalizedOptional(_ value: String?) -> String? {
