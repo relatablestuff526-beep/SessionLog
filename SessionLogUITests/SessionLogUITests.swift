@@ -5,7 +5,7 @@ final class SessionLogUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testFiveTabNavigationAndLaunch() throws {
+    func testFiveTabNavigationAndSaveSessionToHistory() throws {
         let app = XCUIApplication()
         app.launch()
 
@@ -16,9 +16,15 @@ final class SessionLogUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
         XCTAssertTrue(app.buttons["Start a live session"].exists)
 
-        app.tabBars.buttons["History"].tap()
-        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 3))
+        // Log a past session and confirm it saves and appears in History.
+        app.buttons["Log a retrospective session"].tap()
+        XCTAssertTrue(app.navigationBars["Log Session"].waitForExistence(timeout: 3))
+        app.navigationBars["Log Session"].buttons["Save"].tap()
 
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["No Sessions Recorded"].exists)
+
+        // Verify remaining tabs open cleanly.
         app.tabBars.buttons["Calendar"].tap()
         XCTAssertTrue(app.navigationBars["Calendar"].waitForExistence(timeout: 3))
 

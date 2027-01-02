@@ -147,6 +147,8 @@ struct SessionTimelineView: View {
         case .started: return AppTheme.accent
         case .paused: return AppTheme.caution
         case .resumed: return AppTheme.secondaryAccent
+        case .note: return AppTheme.secondaryAccent
+        case .symptomNoticed: return AppTheme.caution
         case .ended: return AppTheme.textSecondary
         }
     }

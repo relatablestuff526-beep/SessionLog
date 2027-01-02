@@ -6,6 +6,8 @@ struct SessionDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let entry: SessionEntry
+    var persistence: PersistenceService = PersistenceService()
+
     @State private var showEditSheet = false
     @State private var showDeleteConfirmation = false
 
@@ -17,6 +19,10 @@ struct SessionDetailView: View {
 
                 if !entry.symptoms.isEmpty {
                     symptomsCard
+                }
+
+                if entry.preMood != nil || entry.postMood != nil {
+                    moodShiftCard
                 }
 
                 if entry.hasEnhancedContext {
@@ -44,6 +50,10 @@ struct SessionDetailView: View {
                     } label: {
                         Label("Edit Entry", systemImage: "pencil")
                     }
+                    ShareLink(item: entry.formattedShareSummary()) {
+                        Label("Share Summary", systemImage: "square.and.arrow.up")
+                    }
+                    Divider()
                     Button(role: .destructive) {
                         showDeleteConfirmation = true
                     } label: {
@@ -51,11 +61,16 @@ struct SessionDetailView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("Session options")
                 }
             }
         }
         .sheet(isPresented: $showEditSheet) {
-            LogSessionView(entryToEdit: entry)
+            LogSessionView(
+                entryToEdit: entry,
+                persistence: persistence,
+                isPresentedModally: true
+            )
         }
         .confirmationDialog(
             "Delete this session entry?",
@@ -64,8 +79,9 @@ struct SessionDetailView: View {
         ) {
             Button("Delete", role: .destructive) {
                 modelContext.delete(entry)
-                try? modelContext.save()
-                dismiss()
+                if persistence.save(modelContext, action: "delete session") {
+                    dismiss()
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -109,6 +125,48 @@ struct SessionDetailView: View {
                         detailMetric(title: "Blinkers", value: "\(blinkers)")
                     }
                 }
+
+                if !entry.tags.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(entry.tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(AppTheme.secondaryAccent)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(AppTheme.secondaryAccentMuted, in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var moodShiftCard: some View {
+        CardView {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Before")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
+                    Text(entry.preMood ?? "—")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                Spacer()
+                Image(systemName: "arrow.right")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .accessibilityHidden(true)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("After")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
+                    Text(entry.postMood ?? "—")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
             }
         }
     }
@@ -143,17 +201,11 @@ struct SessionDetailView: View {
                     .font(.headline)
                     .foregroundStyle(AppTheme.textPrimary)
 
-                if let preMood = entry.preMood {
-                    contextRow(label: "Before Mood", value: preMood)
-                }
                 if let preStress = entry.preStressLevel {
                     contextRow(label: "Before Stress", value: "\(preStress)/10")
                 }
                 if let preNotes = entry.preWellbeingNotes {
                     contextRow(label: "Wellbeing Notes", value: preNotes)
-                }
-                if let postMood = entry.postMood {
-                    contextRow(label: "After Mood", value: postMood)
                 }
                 if let postExp = entry.postExperience {
                     contextRow(label: "Experience", value: postExp)
@@ -207,7 +259,7 @@ struct SessionDetailView: View {
     }
 }
 
-/// Simple horizontal wrapping layout for symptom badges.
+/// Simple horizontal wrapping layout for symptom badges and tags.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 

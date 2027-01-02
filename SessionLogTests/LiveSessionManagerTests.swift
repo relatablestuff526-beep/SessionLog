@@ -32,9 +32,8 @@ final class LiveSessionManagerTests: XCTestCase {
     private var clock: FakeSessionClock!
 
     override func setUpWithError() throws {
-        let schema = Schema([SessionEntry.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        container = try ModelContainer(for: schema, configurations: [config])
+        let result = try PersistenceService.makeModelContainer(inMemory: true)
+        container = result.container
         context = ModelContext(container)
         suiteName = "SessionLog.LiveTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)!
@@ -49,7 +48,7 @@ final class LiveSessionManagerTests: XCTestCase {
         clock = nil
     }
 
-    func testStartAndEndSession() throws {
+    func testStartAndEndSessionQueuesSummaryAfterDismiss() throws {
         let manager = LiveSessionManager(defaults: defaults, clock: clock)
         let started = manager.startSession(in: context)
 
@@ -58,6 +57,7 @@ final class LiveSessionManagerTests: XCTestCase {
         XCTAssertEqual(started.sessionStartDate, clock.now())
         XCTAssertEqual(started.hitCount, 0)
         XCTAssertEqual(started.blinkerCount, 0)
+        XCTAssertTrue(manager.isPresentingActiveSession)
 
         clock.advance(by: 125)
         XCTAssertEqual(manager.currentElapsed(), 125, accuracy: 0.01)
@@ -68,8 +68,42 @@ final class LiveSessionManagerTests: XCTestCase {
         XCTAssertEqual(completed?.elapsedDuration ?? 0, 125, accuracy: 0.01)
         XCTAssertEqual(completed?.sessionEndDate, clock.now())
         XCTAssertEqual(manager.status, .notStarted)
+        XCTAssertFalse(manager.isPresentingActiveSession)
+        // Summary is queued until the fullScreenCover finishes dismissing.
+        XCTAssertFalse(manager.isPresentingSummary)
+        XCTAssertNotNil(manager.pendingSummaryEntry)
+
+        manager.presentPendingSummaryIfNeeded()
         XCTAssertTrue(manager.isPresentingSummary)
+        XCTAssertNil(manager.pendingSummaryEntry)
         XCTAssertNil(manager.loadSnapshot())
+    }
+
+    func testQuickNoteAndInSessionSymptomPersistOnTimeline() throws {
+        let manager = LiveSessionManager(defaults: defaults, clock: clock)
+        let entry = manager.startSession(in: context)
+
+        clock.advance(by: 30)
+        XCTAssertTrue(manager.recordQuickNote("Seated on couch", in: context))
+        clock.advance(by: 15)
+        XCTAssertTrue(manager.recordInSessionSymptom(.dryMouth, in: context))
+        clock.advance(by: 20)
+        manager.endSession(in: context)
+
+        let events = entry.sortedTimelineEvents
+        XCTAssertEqual(events.map(\.eventType), [.started, .note, .symptomNoticed, .ended])
+        XCTAssertEqual(events[1].detail, "Seated on couch")
+        XCTAssertEqual(events[2].detail, "Dry mouth")
+        XCTAssertTrue(entry.symptoms.contains(.dryMouth))
+    }
+
+    func testDiscardActiveSessionDeletesRecord() throws {
+        let manager = LiveSessionManager(defaults: defaults, clock: clock)
+        manager.startSession(in: context)
+        XCTAssertTrue(manager.discardActiveSession(in: context))
+        XCTAssertEqual(manager.status, .notStarted)
+        XCTAssertNil(manager.activeEntry)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<SessionEntry>()).isEmpty)
     }
 
     func testCountersIncrementDecrementAndNeverGoNegative() {
@@ -103,7 +137,6 @@ final class LiveSessionManagerTests: XCTestCase {
         XCTAssertEqual(manager.status, .paused)
         XCTAssertEqual(manager.currentElapsed(), 60, accuracy: 0.01)
 
-        // Time passes while paused — elapsed must stay at 60s.
         clock.advance(by: 180)
         XCTAssertEqual(manager.currentElapsed(), 60, accuracy: 0.01)
 
@@ -113,7 +146,6 @@ final class LiveSessionManagerTests: XCTestCase {
         clock.advance(by: 45)
         XCTAssertEqual(manager.currentElapsed(), 105, accuracy: 0.01)
 
-        // Second pause cycle while ending.
         manager.pauseSession(in: context)
         clock.advance(by: 120)
         let ended = manager.endSession(in: context)
@@ -124,7 +156,6 @@ final class LiveSessionManagerTests: XCTestCase {
         let manager = LiveSessionManager(defaults: defaults, clock: clock)
         manager.startSession(in: context)
 
-        // Simulate device lock/sleep where wall clock advances 300s but monotonic uptime stalls.
         clock.advanceWallOnly(by: 300)
         manager.recalculateForForeground()
 
@@ -140,7 +171,6 @@ final class LiveSessionManagerTests: XCTestCase {
 
         clock.advance(by: 90)
 
-        // Simulate fresh manager after app termination.
         let manager2 = LiveSessionManager(defaults: defaults, clock: clock)
         manager2.restoreActiveSession(in: context)
 
@@ -181,5 +211,6 @@ final class LiveSessionManagerTests: XCTestCase {
         XCTAssertNil(fetched.first?.blinkerCount)
         XCTAssertEqual(fetched.first?.accumulatedPausedDuration, 0)
         XCTAssertEqual(fetched.first?.effectiveStartDate, legacy.timestamp)
+        XCTAssertEqual(fetched.first?.tags, [])
     }
 }

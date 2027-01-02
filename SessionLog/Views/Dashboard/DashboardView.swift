@@ -8,6 +8,7 @@ struct DashboardView: View {
     @Bindable var lockManager: PrivacyLockManager
     @Bindable var liveSession: LiveSessionManager
     @Bindable var settings: AppSettingsStore
+    var persistence: PersistenceService = PersistenceService()
     var onOpenSettings: () -> Void
     var onOpenInsights: () -> Void
     var onOpenHistory: () -> Void
@@ -87,7 +88,11 @@ struct DashboardView: View {
                 }
             }
             .sheet(isPresented: $showRetrospectiveLogSheet) {
-                LogSessionView(liveSession: liveSession) {
+                LogSessionView(
+                    liveSession: liveSession,
+                    persistence: persistence,
+                    isPresentedModally: true
+                ) {
                     showRetrospectiveLogSheet = false
                     onOpenHistory()
                 }
@@ -322,7 +327,7 @@ struct DashboardView: View {
                 } else {
                     ForEach(Array(recentActivity.enumerated()), id: \.element.id) { index, entry in
                         NavigationLink {
-                            SessionDetailView(entry: entry)
+                            SessionDetailView(entry: entry, persistence: persistence)
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {

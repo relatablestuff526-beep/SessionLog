@@ -82,6 +82,14 @@ struct DurationPoint: Identifiable, Equatable {
     let durationMinutes: Int
 }
 
+struct TimeOfDayBucket: Identifiable, Equatable {
+    let label: String
+    let order: Int
+    let count: Int
+
+    var id: String { label }
+}
+
 /// Pure, informational analytics calculations over completed local session entries.
 enum AnalyticsService {
     static func completedEntries(from entries: [SessionEntry]) -> [SessionEntry] {
@@ -273,6 +281,30 @@ enum AnalyticsService {
             }
         }
         return result
+    }
+
+    static func timeOfDayBreakdown(from entries: [SessionEntry], calendar: Calendar = .current) -> [TimeOfDayBucket] {
+        var morning = 0
+        var afternoon = 0
+        var evening = 0
+        var lateNight = 0
+
+        for entry in completedEntries(from: entries) {
+            let hour = calendar.component(.hour, from: entry.effectiveStartDate)
+            switch hour {
+            case 5..<12: morning += 1
+            case 12..<17: afternoon += 1
+            case 17..<22: evening += 1
+            default: lateNight += 1
+            }
+        }
+
+        return [
+            TimeOfDayBucket(label: "Morning", order: 0, count: morning),
+            TimeOfDayBucket(label: "Afternoon", order: 1, count: afternoon),
+            TimeOfDayBucket(label: "Evening", order: 2, count: evening),
+            TimeOfDayBucket(label: "Late Night", order: 3, count: lateNight)
+        ]
     }
 
     private static func startOfWeek(for date: Date, calendar: Calendar) -> Date {

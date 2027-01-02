@@ -3,13 +3,15 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettingsStore
     @Bindable var lockManager: PrivacyLockManager
+    var liveSession: LiveSessionManager?
+    var persistence: PersistenceService = PersistenceService()
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "3.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "3.1"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
     }
 
     var body: some View {
@@ -32,7 +34,11 @@ struct SettingsView: View {
 
                 Section("Privacy & Safety") {
                     NavigationLink {
-                        PrivacySettingsView(lockManager: lockManager)
+                        PrivacySettingsView(
+                            lockManager: lockManager,
+                            liveSession: liveSession,
+                            persistence: persistence
+                        )
                     } label: {
                         Label("Privacy Center", systemImage: "lock.shield")
                     }

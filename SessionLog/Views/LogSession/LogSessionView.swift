@@ -6,16 +6,25 @@ struct LogSessionView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var viewModel: SessionFormViewModel
+    @State private var alertMessage: String?
+
     var liveSession: LiveSessionManager?
+    var persistence: PersistenceService = PersistenceService()
+    var isPresentedModally: Bool = true
     var onSaved: (() -> Void)?
 
     init(
         entryToEdit: SessionEntry? = nil,
+        initialDate: Date? = nil,
         liveSession: LiveSessionManager? = nil,
+        persistence: PersistenceService = PersistenceService(),
+        isPresentedModally: Bool = true,
         onSaved: (() -> Void)? = nil
     ) {
-        _viewModel = State(initialValue: SessionFormViewModel(entry: entryToEdit))
+        _viewModel = State(initialValue: SessionFormViewModel(entry: entryToEdit, initialDate: initialDate))
         self.liveSession = liveSession
+        self.persistence = persistence
+        self.isPresentedModally = isPresentedModally
         self.onSaved = onSaved
     }
 
@@ -26,6 +35,9 @@ struct LogSessionView: View {
                     Section {
                         Button {
                             liveSession.startSession(in: modelContext)
+                            if isPresentedModally {
+                                dismiss()
+                            }
                         } label: {
                             HStack {
                                 Image(systemName: liveSession.hasActiveOrPausedSession ? "record.circle" : "play.circle.fill")
@@ -111,6 +123,50 @@ struct LogSessionView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                     .padding(.vertical, 4)
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section("Context Tags (Optional)") {
+                    FlowLayout(spacing: 8) {
+                        ForEach(SessionEntry.suggestedTags, id: \.self) { tag in
+                            let selected = viewModel.selectedTags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+                            Button {
+                                viewModel.toggleTag(tag)
+                            } label: {
+                                Text(tag)
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(selected ? AppTheme.accentMuted : AppTheme.surfaceElevated)
+                                    )
+                                    .foregroundStyle(selected ? AppTheme.accent : AppTheme.textSecondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    HStack {
+                        TextField("Custom tags (comma-separated)", text: $viewModel.customTagInput)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                viewModel.addCustomTagsFromInput()
+                            }
+                        if !viewModel.customTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button("Add") {
+                                viewModel.addCustomTagsFromInput()
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.accent)
+                        }
+                    }
+
+                    if !viewModel.allOrderedTags.isEmpty {
+                        Text("Selected: \(viewModel.allOrderedTags.joined(separator: ", "))")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
                 }
                 .listRowBackground(AppTheme.surface)
 
@@ -210,7 +266,7 @@ struct LogSessionView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        if viewModel.isEditing {
+                        if viewModel.isEditing || isPresentedModally {
                             dismiss()
                         } else {
                             viewModel.reset()
@@ -224,23 +280,44 @@ struct LogSessionView: View {
                     .fontWeight(.semibold)
                 }
             }
+            .alert(
+                "Could Not Save Entry",
+                isPresented: Binding(
+                    get: { alertMessage != nil },
+                    set: { if !$0 { alertMessage = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
         }
     }
 
     private func save() {
         let wasEditing = viewModel.isEditing
-        guard let entry = viewModel.applyChanges() else { return }
+        guard let entry = viewModel.applyChanges() else {
+            alertMessage = viewModel.validationError ?? "Please check your entered values."
+            return
+        }
 
         if !wasEditing {
             modelContext.insert(entry)
         }
-        try? modelContext.save()
+
+        guard persistence.save(modelContext, action: wasEditing ? "update session" : "save session") else {
+            alertMessage = persistence.lastErrorMessage ?? "An unexpected error prevented saving your session."
+            return
+        }
 
         if wasEditing {
             dismiss()
         } else {
             viewModel.reset()
             onSaved?()
+            if isPresentedModally {
+                dismiss()
+            }
         }
     }
 }

@@ -12,10 +12,17 @@ enum AppTab: Hashable {
 struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+
+    let persistence: PersistenceService
     @State private var selectedTab: AppTab = .home
     @State private var lockManager = PrivacyLockManager()
-    @State private var liveSession = LiveSessionManager()
+    @State private var liveSession: LiveSessionManager
     @State private var settings = AppSettingsStore()
+
+    init(persistence: PersistenceService = PersistenceService()) {
+        self.persistence = persistence
+        _liveSession = State(initialValue: LiveSessionManager(persistence: persistence))
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -24,38 +31,66 @@ struct RootView: View {
                     lockManager: lockManager,
                     liveSession: liveSession,
                     settings: settings,
+                    persistence: persistence,
                     onOpenSettings: { selectedTab = .settings },
                     onOpenInsights: { selectedTab = .insights },
                     onOpenHistory: { selectedTab = .history }
                 )
+                .safeAreaInset(edge: .bottom) {
+                    bannerSpacer
+                }
                 .tabItem {
                     Label("Home", systemImage: "house")
                 }
                 .tag(AppTab.home)
 
-                HistoryView()
-                    .tabItem {
-                        Label("History", systemImage: "clock.arrow.circlepath")
-                    }
-                    .tag(AppTab.history)
+                HistoryView(
+                    liveSession: liveSession,
+                    persistence: persistence
+                )
+                .safeAreaInset(edge: .bottom) {
+                    bannerSpacer
+                }
+                .tabItem {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+                .tag(AppTab.history)
 
-                CalendarView(settings: settings)
-                    .tabItem {
-                        Label("Calendar", systemImage: "calendar")
-                    }
-                    .tag(AppTab.calendar)
+                CalendarView(
+                    settings: settings,
+                    liveSession: liveSession,
+                    persistence: persistence
+                )
+                .safeAreaInset(edge: .bottom) {
+                    bannerSpacer
+                }
+                .tabItem {
+                    Label("Calendar", systemImage: "calendar")
+                }
+                .tag(AppTab.calendar)
 
                 AnalyticsView()
+                    .safeAreaInset(edge: .bottom) {
+                        bannerSpacer
+                    }
                     .tabItem {
                         Label("Insights", systemImage: "chart.bar")
                     }
                     .tag(AppTab.insights)
 
-                SettingsView(settings: settings, lockManager: lockManager)
-                    .tabItem {
-                        Label("Settings", systemImage: "gearshape")
-                    }
-                    .tag(AppTab.settings)
+                SettingsView(
+                    settings: settings,
+                    lockManager: lockManager,
+                    liveSession: liveSession,
+                    persistence: persistence
+                )
+                .safeAreaInset(edge: .bottom) {
+                    bannerSpacer
+                }
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .tag(AppTab.settings)
             }
             .tint(settings.accentColor)
             .preferredColorScheme(settings.appearanceMode.colorScheme)
@@ -65,7 +100,7 @@ struct RootView: View {
                     liveSession: liveSession,
                     showTenths: settings.stopwatchShowTenths
                 )
-                .padding(.bottom, 56)
+                .padding(.bottom, 52)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -76,17 +111,42 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: lockManager.shouldShowLockScreen)
         .animation(.easeInOut(duration: 0.2), value: liveSession.hasActiveOrPausedSession)
-        .fullScreenCover(isPresented: $liveSession.isPresentingActiveSession) {
-            ActiveSessionView(liveSession: liveSession)
+        .fullScreenCover(
+            isPresented: $liveSession.isPresentingActiveSession,
+            onDismiss: {
+                // Present summary sheet only after the fullScreenCover has finished dismissing.
+                liveSession.presentPendingSummaryIfNeeded()
+            }
+        ) {
+            ActiveSessionView(
+                liveSession: liveSession,
+                showTenths: settings.stopwatchShowTenths
+            )
         }
         .sheet(isPresented: $liveSession.isPresentingSummary, onDismiss: {
             liveSession.dismissSummary()
         }) {
             if let entry = liveSession.lastCompletedEntry {
-                SessionSummaryView(entry: entry) {
+                SessionSummaryView(
+                    entry: entry,
+                    persistence: persistence
+                ) {
                     selectedTab = .history
                 }
             }
+        }
+        .alert(
+            "Unable to Save",
+            isPresented: Binding(
+                get: { persistence.lastErrorMessage != nil },
+                set: { if !$0 { persistence.clearError() } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                persistence.clearError()
+            }
+        } message: {
+            Text(persistence.lastErrorMessage ?? "An unexpected storage error occurred.")
         }
         .onAppear {
             liveSession.hapticsEnabled = settings.hapticsEnabled
@@ -97,13 +157,23 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
+            case .inactive:
+                persistence.saveIfNeeded(modelContext, action: "save pending changes")
             case .background:
+                persistence.saveIfNeeded(modelContext, action: "save before backgrounding")
                 lockManager.lockIfEnabled()
             case .active:
                 liveSession.recalculateForForeground()
             default:
                 break
             }
+        }
+    }
+
+    @ViewBuilder
+    private var bannerSpacer: some View {
+        if liveSession.hasActiveOrPausedSession && !lockManager.shouldShowLockScreen {
+            Color.clear.frame(height: 48)
         }
     }
 }

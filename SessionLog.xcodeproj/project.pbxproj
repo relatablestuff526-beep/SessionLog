@@ -19,6 +19,7 @@
 		2DDD3B04A2BA13F6C91F7ED1 /* CalendarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6679C858211D75EEA0990158 /* CalendarService.swift */; };
 		011B76B6D438F0C40B4831C2 /* ExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136B483B533BD91354AEE60F /* ExportService.swift */; };
 		EC996430E400E61C926AC19A /* LiveSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ABCE7AE8FCD8E2C4ED30B0F /* LiveSessionManager.swift */; };
+		ADAAD9332393C8B398B4F718 /* PersistenceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43294179795BA7B950E4DB13 /* PersistenceService.swift */; };
 		2B863BC2D6C60855C454E217 /* PrivacyLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED1E67D70D13678FD946815 /* PrivacyLockManager.swift */; };
 		F2D8BA82E38C31EE64B36E7C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8976F84CFAAABE7268290EDF /* Theme.swift */; };
 		C0E933065602FE35E787B773 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCB2A30DE7FA6BD9D217A76 /* HistoryViewModel.swift */; };
@@ -80,6 +81,7 @@
 		6679C858211D75EEA0990158 /* CalendarService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/CalendarService.swift"; sourceTree = "<group>"; };
 		136B483B533BD91354AEE60F /* ExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/ExportService.swift"; sourceTree = "<group>"; };
 		1ABCE7AE8FCD8E2C4ED30B0F /* LiveSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/LiveSessionManager.swift"; sourceTree = "<group>"; };
+		43294179795BA7B950E4DB13 /* PersistenceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/PersistenceService.swift"; sourceTree = "<group>"; };
 		FED1E67D70D13678FD946815 /* PrivacyLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Services/PrivacyLockManager.swift"; sourceTree = "<group>"; };
 		8976F84CFAAABE7268290EDF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/Theme/Theme.swift"; sourceTree = "<group>"; };
 		ADCB2A30DE7FA6BD9D217A76 /* HistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionLog/ViewModels/HistoryViewModel.swift"; sourceTree = "<group>"; };
@@ -155,6 +157,7 @@
 				6679C858211D75EEA0990158,
 				136B483B533BD91354AEE60F,
 				1ABCE7AE8FCD8E2C4ED30B0F,
+				43294179795BA7B950E4DB13,
 				FED1E67D70D13678FD946815,
 				8976F84CFAAABE7268290EDF,
 				ADCB2A30DE7FA6BD9D217A76,
@@ -327,6 +330,7 @@
 				2DDD3B04A2BA13F6C91F7ED1 /* CalendarService.swift in Sources */,
 				011B76B6D438F0C40B4831C2 /* ExportService.swift in Sources */,
 				EC996430E400E61C926AC19A /* LiveSessionManager.swift in Sources */,
+				ADAAD9332393C8B398B4F718 /* PersistenceService.swift in Sources */,
 				2B863BC2D6C60855C454E217 /* PrivacyLockManager.swift in Sources */,
 				F2D8BA82E38C31EE64B36E7C /* Theme.swift in Sources */,
 				C0E933065602FE35E787B773 /* HistoryViewModel.swift in Sources */,

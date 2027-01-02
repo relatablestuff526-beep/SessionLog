@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v3.0.0)'
+        description: 'Release tag (e.g. v3.1.0)'
         required: false
-        default: 'v3.0.0'
+        default: 'v3.1.0'
 
 permissions:
   contents: write
@@ -58,9 +58,9 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            TAG="v3.0.0"
+            TAG="v3.1.0"
           fi
-          NOTES="SessionLog $TAG — Unsigned arm64 iOS build.\n\nIncludes redesigned 5-tab interface (Home, History, Calendar, Insights, Settings), persisted session timelines, interactive monthly calendar, Swift Charts insights with selectable time ranges, enhanced journal entries, privacy center, and light/dark appearance support.\n\nRequires signing/sideloading (e.g. AltStore or Sideloadly) to install on a physical iPhone."
+          NOTES="SessionLog $TAG — Unsigned arm64 iOS build.\n\nFixes session history persistence (automatic lightweight migration, Application Support directory initialization, explicit save error reporting, inverse relationship fix, sequenced summary presentation, 0-hit edit fix, background save flushing, and safe active-session cleanup on wipe).\n\nAdds live quick notes & symptom check-ins on the persisted timeline, discard active session, In Progress section & + log button in History, calendar date-targeted logging, optional context tags, JSON backup import with deduplication, Storage Health diagnostics, Concerning symptoms filter, Before -> After mood card, neutral Share Entry Summary, and Time of Day insights chart.\n\nRequires signing/sideloading (e.g. AltStore or Sideloadly) to install on a physical iPhone."
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "SessionLog $TAG" --notes "$(printf '%b' "$NOTES")"
           gh release upload "$TAG" build/SessionLog-unsigned.ipa --clobber

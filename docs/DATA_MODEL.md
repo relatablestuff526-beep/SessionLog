@@ -1,12 +1,13 @@
-# Data Model Documentation (SessionLog 3.0)
+# Data Model Documentation (SessionLog 3.1)
 
-SessionLog persists all data locally using **SwiftData** with `SessionLogSchemaV3` and `SessionLogMigrationPlan`.
+SessionLog persists all data locally using **SwiftData** managed by `PersistenceService` (`default.store` in `Library/Application Support`).
 
 ## Migration Safety
 
-- All v2.0 and v3.0 properties are optional or carry safe defaults so existing v1.0/v2.0 stores migrate non-destructively.
+- Opens `Schema([SessionEntry.self, TimelineEvent.self])` without a single-version `SchemaMigrationPlan` so existing v1.0, v2.0, and v3.0 stores migrate seamlessly via automatic lightweight migration.
+- All properties added since v1.0 are optional or carry safe defaults.
 - Existing session `id` values are preserved.
-- `SessionLogApp` never deletes or resets the store on migration errors.
+- `PersistenceService` ensures the `Application Support` directory exists prior to store open, logs errors via `os.Logger`, surfaces save failures via UI alerts, and never silently deletes user data.
 
 ## Entities
 
@@ -29,26 +30,24 @@ SessionLog persists all data locally using **SwiftData** with `SessionLogSchemaV
 | `exposureNotes` | `String?` | No | `nil` | Optional exposure notes. |
 | `symptomRawValues` | `[String]` | Yes | `[]` | Backing array for `Symptom`. |
 | `additionalNotes` | `String?` | No | `nil` | Optional overall notes. |
-| `preMood` | `String?` | No | `nil` | Optional mood before session. |
+| `preMood` / `postMood` | `String?` | No | `nil` | Optional mood before/after session. |
 | `preStressLevel` | `Int?` | No | `nil` | Optional 1–10 stress level before session. |
 | `preWellbeingNotes` | `String?` | No | `nil` | Optional wellbeing notes before session. |
-| `postMood` | `String?` | No | `nil` | Optional mood after session. |
-| `postExperience` | `String?` | No | `nil` | Optional subjective experience after session. |
-| `postObservations` | `String?` | No | `nil` | Optional personal observations after session. |
-| `environment` | `String?` | No | `nil` | Optional environment context. |
-| `generalActivity` | `String?` | No | `nil` | Optional activity context. |
-| `timelineEvents` | `[TimelineEvent]?` | No | `[]` | Cascade-deleted persisted lifecycle timeline. |
+| `postExperience` / `postObservations` | `String?` | No | `nil` | Optional after-session notes. |
+| `environment` / `generalActivity` | `String?` | No | `nil` | Optional context metadata. |
+| `tagsCSV` | `String?` | No | `nil` | Comma-separated optional context tags (migration-safe string). |
+| `timelineEvents` | `[TimelineEvent]?` | No | `[]` | Cascade-deleted persisted lifecycle and check-in timeline. |
 
 ### `TimelineEvent`
 
 | Property | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | `UUID` (`@Attribute(.unique)`) | Yes | Unique event ID. |
-| `typeRawValue` | `String` | Yes | `started`, `paused`, `resumed`, or `ended`. |
+| `typeRawValue` | `String` | Yes | `started`, `paused`, `resumed`, `note`, `symptom_noticed`, or `ended`. |
 | `timestamp` | `Date` | Yes | Exact event wall-clock timestamp. |
-| `detail` | `String?` | No | Optional summary detail (e.g. elapsed/paused duration). |
-| `session` | `SessionEntry?` | No | Inverse relationship to owning `SessionEntry`. |
+| `detail` | `String?` | No | Optional summary detail (note text, symptom name, or elapsed/paused duration). |
+| `session` | `SessionEntry?` | No | Owning inverse relationship to `SessionEntry`. |
 
-## Privacy Note
+## Privacy & Backup Note
 
-SwiftData does not automatically apply application-level encryption. Records stay strictly on-device with zero external transmission or tracking, though system-level device backups may include app data depending on iOS settings.
+SwiftData does not automatically apply application-level encryption. Records stay strictly on-device with zero external transmission or tracking, though system-level device backups may include app data depending on iOS settings. Users can export JSON/CSV backups and restore JSON backups with UUID deduplication in the Privacy Center.

@@ -42,6 +42,7 @@ final class HistoryViewModel {
     var dateFilter: DateFilterOption = .all
     var selectedSymptomFilter: Symptom?
     var intensityFilter: IntensityFilterOption = .all
+    var concerningSymptomsOnly: Bool = false
     var sortOrder: HistorySortOrder = .newestFirst
 
     private static let searchDateFormatter: DateFormatter = {
@@ -57,6 +58,7 @@ final class HistoryViewModel {
         let filtered = entries.filter { entry in
             matchesDate(entry, now: now, calendar: calendar) &&
             matchesSymptom(entry) &&
+            (!concerningSymptomsOnly || entry.hasSevereSymptoms) &&
             intensityFilter.matches(entry.subjectiveIntensity) &&
             matchesSearch(entry, query: query)
         }
@@ -74,13 +76,15 @@ final class HistoryViewModel {
         dateFilter = .all
         selectedSymptomFilter = nil
         intensityFilter = .all
+        concerningSymptomsOnly = false
     }
 
     var hasActiveFilters: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
         dateFilter != .all ||
         selectedSymptomFilter != nil ||
-        intensityFilter != .all
+        intensityFilter != .all ||
+        concerningSymptomsOnly
     }
 
     private func matchesDate(_ entry: SessionEntry, now: Date, calendar: Calendar) -> Bool {
@@ -116,6 +120,7 @@ final class HistoryViewModel {
             entry.postObservations,
             entry.environment,
             entry.generalActivity,
+            entry.tagsCSV,
             Self.searchDateFormatter.string(from: entry.timestamp)
         ]
 
@@ -123,6 +128,9 @@ final class HistoryViewModel {
             return true
         }
         if entry.symptoms.contains(where: { $0.displayName.lowercased().contains(query) }) {
+            return true
+        }
+        if entry.sortedTimelineEvents.contains(where: { ($0.detail?.lowercased().contains(query)) == true }) {
             return true
         }
         return false

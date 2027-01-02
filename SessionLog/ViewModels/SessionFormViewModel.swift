@@ -26,13 +26,19 @@ final class SessionFormViewModel {
     var environment: String = ""
     var generalActivity: String = ""
 
+    // v3.1 reusable context tags
+    var selectedTags: Set<String> = []
+    var customTagInput: String = ""
+
     var validationError: String?
 
     private(set) var editingEntry: SessionEntry?
 
-    init(entry: SessionEntry? = nil) {
+    init(entry: SessionEntry? = nil, initialDate: Date? = nil) {
         if let entry {
             load(entry)
+        } else if let initialDate {
+            self.timestamp = initialDate
         }
     }
 
@@ -42,6 +48,10 @@ final class SessionFormViewModel {
 
     var hasSevereSymptoms: Bool {
         selectedSymptoms.contains(where: \.isSevere)
+    }
+
+    var allOrderedTags: [String] {
+        selectedTags.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     func load(_ entry: SessionEntry) {
@@ -68,6 +78,8 @@ final class SessionFormViewModel {
         postObservations = entry.postObservations ?? ""
         environment = entry.environment ?? ""
         generalActivity = entry.generalActivity ?? ""
+        selectedTags = Set(entry.tags)
+        customTagInput = ""
         validationError = nil
     }
 
@@ -90,11 +102,35 @@ final class SessionFormViewModel {
         postObservations = ""
         environment = ""
         generalActivity = ""
+        selectedTags = []
+        customTagInput = ""
         validationError = nil
     }
 
     func toggleSymptom(_ symptom: Symptom) {
         selectedSymptoms = Symptom.toggle(symptom, in: selectedSymptoms)
+    }
+
+    func toggleTag(_ tag: String) {
+        let cleaned = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        if let existing = selectedTags.first(where: { $0.caseInsensitiveCompare(cleaned) == .orderedSame }) {
+            selectedTags.remove(existing)
+        } else {
+            selectedTags.insert(cleaned)
+        }
+    }
+
+    func addCustomTagsFromInput() {
+        let parts = customTagInput.split(separator: ",")
+        for part in parts {
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if !selectedTags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                selectedTags.insert(trimmed)
+            }
+        }
+        customTagInput = ""
     }
 
     func validate() -> (duration: Int?, hits: Int?, blinkers: Int?)? {
@@ -111,14 +147,15 @@ final class SessionFormViewModel {
             return nil
         }
 
+        // Allow 0 hits so live sessions completed with 0 hits can be edited and re-saved cleanly.
         let parsedHits: Int?
         let trimmedHits = hitCountText.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedHits.isEmpty {
             parsedHits = nil
-        } else if let value = Int(trimmedHits), value >= 1, value <= 200 {
+        } else if let value = Int(trimmedHits), value >= 0, value <= 500 {
             parsedHits = value
         } else {
-            validationError = "Hit count must be a whole number between 1 and 200."
+            validationError = "Hit count must be a whole number between 0 and 500."
             return nil
         }
 
@@ -126,10 +163,10 @@ final class SessionFormViewModel {
         let trimmedBlinkers = blinkerCountText.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedBlinkers.isEmpty {
             parsedBlinkers = nil
-        } else if let value = Int(trimmedBlinkers), value >= 0, value <= 200 {
+        } else if let value = Int(trimmedBlinkers), value >= 0, value <= 500 {
             parsedBlinkers = value
         } else {
-            validationError = "Blinker count must be a whole number between 0 and 200."
+            validationError = "Blinker count must be a whole number between 0 and 500."
             return nil
         }
 
@@ -142,9 +179,13 @@ final class SessionFormViewModel {
     }
 
     func applyChanges() -> SessionEntry? {
+        if !customTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            addCustomTagsFromInput()
+        }
         guard let values = validate() else { return nil }
 
         let orderedSymptoms = Symptom.allCases.filter { selectedSymptoms.contains($0) }
+        let orderedTags = allOrderedTags
         if let entry = editingEntry {
             entry.timestamp = timestamp
             entry.durationMinutes = values.duration
@@ -162,6 +203,7 @@ final class SessionFormViewModel {
             entry.postObservations = Self.cleaned(postObservations)
             entry.environment = Self.cleaned(environment)
             entry.generalActivity = Self.cleaned(generalActivity)
+            entry.tags = orderedTags
             entry.updatedAt = Date()
             return entry
         } else {
@@ -182,7 +224,8 @@ final class SessionFormViewModel {
                 postExperience: postExperience,
                 postObservations: postObservations,
                 environment: environment,
-                generalActivity: generalActivity
+                generalActivity: generalActivity,
+                tags: orderedTags
             )
         }
     }

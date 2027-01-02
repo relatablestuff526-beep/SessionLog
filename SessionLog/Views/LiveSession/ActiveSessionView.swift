@@ -5,8 +5,16 @@ struct ActiveSessionView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Bindable var liveSession: LiveSessionManager
+    var showTenths: Bool = false
 
     @State private var showEndConfirmation = false
+    @State private var showDiscardConfirmation = false
+    @State private var quickNoteText = ""
+    @State private var showSymptomPicker = false
+
+    private let quickSymptoms: [Symptom] = [
+        .dryMouth, .dizziness, .anxiety, .coughing, .racingHeart, .headache, .nausea, .chestDiscomfort
+    ]
 
     var body: some View {
         NavigationStack {
@@ -15,10 +23,14 @@ struct ActiveSessionView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(spacing: 20) {
                         statusHeader
                         stopwatchCenterpiece
                         countersSection
+                        quickCheckInSection
+                        if !liveSession.activeTimelineEvents.isEmpty {
+                            liveTimelinePreview
+                        }
                         controlsSection
                     }
                     .padding(AppTheme.screenPadding)
@@ -36,6 +48,15 @@ struct ActiveSessionView: View {
                     }
                     .accessibilityLabel("Return to journal while keeping session active")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        showDiscardConfirmation = true
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(AppTheme.destructive)
+                    }
+                    .accessibilityLabel("Discard active session")
+                }
             }
             .confirmationDialog(
                 "End this session?",
@@ -47,7 +68,19 @@ struct ActiveSessionView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The stopwatch will stop and you can review or add optional notes in the summary.")
+                Text("The stopwatch will stop, the session will be saved to History, and you can review details in the summary.")
+            }
+            .confirmationDialog(
+                "Discard this live session?",
+                isPresented: $showDiscardConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Session", role: .destructive) {
+                    liveSession.discardActiveSession(in: modelContext)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently removes the current in-progress session and its timeline.")
             }
         }
         .preferredColorScheme(.dark)
@@ -82,21 +115,28 @@ struct ActiveSessionView: View {
 
     private var stopwatchCenterpiece: some View {
         CardView {
-            TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            TimelineView(.periodic(from: .now, by: showTenths ? 0.1 : 0.25)) { context in
                 let elapsed = liveSession.currentElapsed(at: context.date)
+                let paused = liveSession.currentPausedDuration(at: context.date)
                 VStack(spacing: 8) {
                     Text("ELAPSED TIME")
                         .font(.caption2.weight(.semibold))
                         .tracking(1.2)
                         .foregroundStyle(AppTheme.textTertiary)
 
-                    Text(SessionEntry.formatElapsedDuration(elapsed))
+                    Text(SessionEntry.formatElapsedDuration(elapsed, showTenths: showTenths))
                         .font(.system(size: 56, weight: .light, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(AppTheme.textPrimary)
                         .contentTransition(.numericText())
                         .animation(.easeInOut(duration: 0.15), value: Int(elapsed))
                         .accessibilityLabel("Elapsed time \(SessionEntry.formatElapsedDuration(elapsed))")
+
+                    if paused >= 1 {
+                        Text("Paused: \(SessionEntry.formatElapsedDuration(paused))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(AppTheme.caution)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -143,6 +183,116 @@ struct ActiveSessionView: View {
                     }
                 }
             )
+        }
+    }
+
+    private var quickCheckInSection: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Quick Check-In")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showSymptomPicker.toggle()
+                        }
+                    } label: {
+                        Label(showSymptomPicker ? "Hide Symptoms" : "Log Symptom", systemImage: "waveform.path.ecg")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.secondaryAccent)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Add timestamped note…", text: $quickNoteText)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                                .fill(AppTheme.surfaceElevated)
+                        )
+                        .foregroundStyle(AppTheme.textPrimary)
+
+                    Button {
+                        if liveSession.recordQuickNote(quickNoteText, in: modelContext) {
+                            quickNoteText = ""
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(
+                                quickNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? AppTheme.textTertiary
+                                : AppTheme.accent
+                            )
+                    }
+                    .disabled(quickNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Save timestamped quick note")
+                }
+
+                if showSymptomPicker {
+                    FlowLayout(spacing: 8) {
+                        ForEach(quickSymptoms) { symptom in
+                            let selected = liveSession.activeEntry?.symptoms.contains(symptom) == true
+                            Button {
+                                liveSession.recordInSessionSymptom(symptom, in: modelContext)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: symptom.systemImage)
+                                        .font(.caption2)
+                                    Text(symptom.displayName)
+                                        .font(.caption.weight(.medium))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(
+                                            selected
+                                            ? (symptom.isSevere ? AppTheme.cautionMuted : AppTheme.accentMuted)
+                                            : AppTheme.surfaceElevated
+                                        )
+                                )
+                                .foregroundStyle(
+                                    selected
+                                    ? (symptom.isSevere ? AppTheme.caution : AppTheme.accent)
+                                    : AppTheme.textSecondary
+                                )
+                            }
+                            .accessibilityLabel("\(symptom.displayName), \(selected ? "recorded" : "tap to record")")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var liveTimelinePreview: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Session Log (\(liveSession.activeTimelineEvents.count))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+
+                ForEach(liveSession.activeTimelineEvents.suffix(4).reversed()) { event in
+                    HStack {
+                        Image(systemName: event.eventType.systemImage)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryAccent)
+                        Text(event.detail ?? event.eventType.displayName)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(event.timestamp, style: .time)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(AppTheme.textTertiary)
+                    }
+                }
+            }
         }
     }
 

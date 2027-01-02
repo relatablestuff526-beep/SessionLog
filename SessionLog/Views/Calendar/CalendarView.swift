@@ -4,9 +4,12 @@ import SwiftUI
 struct CalendarView: View {
     @Query(sort: \SessionEntry.timestamp, order: .reverse) private var entries: [SessionEntry]
     @Bindable var settings: AppSettingsStore
+    var liveSession: LiveSessionManager?
+    var persistence: PersistenceService = PersistenceService()
 
     @State private var displayedMonth: Date = CalendarService.startOfMonth(for: Date())
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
+    @State private var showLogForSelectedDate = false
 
     private var calendar: Calendar {
         settings.calendar
@@ -32,6 +35,17 @@ struct CalendarView: View {
         displayedMonth.formatted(.dateTime.month(.wide).year())
     }
 
+    private var defaultDateForNewEntry: Date {
+        let now = Date()
+        let timeComps = calendar.dateComponents([.hour, .minute], from: now)
+        return calendar.date(
+            bySettingHour: timeComps.hour ?? 12,
+            minute: timeComps.minute ?? 0,
+            second: 0,
+            of: selectedDate
+        ) ?? selectedDate
+    }
+
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
     var body: some View {
@@ -46,6 +60,24 @@ struct CalendarView: View {
             }
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("Calendar")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showLogForSelectedDate = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .accessibilityLabel("Log session on selected date")
+                    }
+                }
+            }
+            .sheet(isPresented: $showLogForSelectedDate) {
+                LogSessionView(
+                    initialDate: defaultDateForNewEntry,
+                    liveSession: liveSession,
+                    persistence: persistence,
+                    isPresentedModally: true
+                )
+            }
         }
     }
 
@@ -160,9 +192,17 @@ struct CalendarView: View {
 
     private var selectedDaySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(selectedDate.formatted(date: .complete, time: .omitted))
-                .font(.headline)
-                .foregroundStyle(AppTheme.textPrimary)
+            HStack {
+                Text(selectedDate.formatted(date: .complete, time: .omitted))
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                Button("Add") {
+                    showLogForSelectedDate = true
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.accent)
+            }
 
             if selectedDayEntries.isEmpty {
                 CardView {
@@ -178,7 +218,7 @@ struct CalendarView: View {
             } else {
                 ForEach(selectedDayEntries) { entry in
                     NavigationLink {
-                        SessionDetailView(entry: entry)
+                        SessionDetailView(entry: entry, persistence: persistence)
                     } label: {
                         CardView {
                             VStack(alignment: .leading, spacing: 8) {

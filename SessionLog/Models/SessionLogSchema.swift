@@ -1,23 +1,13 @@
 import Foundation
 import SwiftData
 
-/// Versioned schema definition for SessionLog 3.0.
-/// All newly introduced fields are optional or defaulted so existing v1.0 and v2.0
-/// SwiftData stores migrate cleanly without data loss.
-enum SessionLogSchemaV3: VersionedSchema {
-    static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
-    static var models: [any PersistentModel.Type] {
-        [SessionEntry.self, TimelineEvent.self]
-    }
-}
-
-/// Non-destructive migration plan for SessionLog.
-enum SessionLogMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SessionLogSchemaV3.self]
-    }
-
-    static var stages: [MigrationStage] {
-        []
-    }
+/// Documents the current SwiftData schema version.
+///
+/// Note: `PersistenceService.makeModelContainer` intentionally opens the store using
+/// `Schema([SessionEntry.self, TimelineEvent.self])` without a single-version
+/// `SchemaMigrationPlan` so that existing unversioned v1.0/v2.0 stores migrate
+/// seamlessly via SwiftData automatic lightweight migration without rejecting older hashes.
+enum SessionLogSchemaInfo {
+    static let currentVersion = Schema.Version(3, 1, 0)
+    static let models: [any PersistentModel.Type] = [SessionEntry.self, TimelineEvent.self]
 }

@@ -9,9 +9,8 @@ final class V3FeaturesTests: XCTestCase {
     private var suiteName: String!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: SessionLogSchemaV3.self)
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        container = try ModelContainer(for: schema, configurations: [config])
+        let result = try PersistenceService.makeModelContainer(inMemory: true)
+        container = result.container
         context = ModelContext(container)
         suiteName = "SessionLog.V3Tests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)!
@@ -67,7 +66,7 @@ final class V3FeaturesTests: XCTestCase {
         XCTAssertEqual(grid.count % 7, 0)
     }
 
-    func testAnalyticsTimeRangesAndCoOccurrence() {
+    func testAnalyticsTimeRangesCoOccurrenceAndTimeOfDay() {
         let now = Date()
         let calendar = Calendar.current
         let tenDaysAgo = calendar.date(byAdding: .day, value: -10, to: now)!
@@ -91,6 +90,18 @@ final class V3FeaturesTests: XCTestCase {
 
         let coOcc = AnalyticsService.symptomCoOccurrences(from: entries)
         XCTAssertEqual(coOcc.first?.count, 2)
+
+        let tod = AnalyticsService.timeOfDayBreakdown(from: entries, calendar: calendar)
+        XCTAssertEqual(tod.count, 4)
+        XCTAssertEqual(tod.reduce(0) { $0 + $1.count }, 3)
+    }
+
+    func testShareSummaryContainsDisclaimer() {
+        let entry = SessionEntry(durationMinutes: 20, hitCount: 2, subjectiveIntensity: 5, symptoms: [.dryMouth], tags: ["Evening"])
+        let summary = entry.formattedShareSummary()
+        XCTAssertTrue(summary.contains("SessionLog Entry Summary"))
+        XCTAssertTrue(summary.contains("Evening"))
+        XCTAssertTrue(summary.contains("Not medical measurements"))
     }
 
     func testHistoryIntensityFilterAndSortOrder() {
@@ -126,6 +137,7 @@ final class V3FeaturesTests: XCTestCase {
         _ = AnalyticsService.weeklySessionCounts(from: entries, weeksBack: 12, now: now)
         _ = AnalyticsService.monthlySessionCounts(from: entries, monthsBack: 6, now: now)
         _ = AnalyticsService.symptomCoOccurrences(from: entries)
+        _ = AnalyticsService.timeOfDayBreakdown(from: entries)
         _ = CalendarService.entriesGroupedByDay(from: entries)
         let elapsed = Date().timeIntervalSince(start)
 

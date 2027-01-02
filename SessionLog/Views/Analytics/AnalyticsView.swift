@@ -28,6 +28,10 @@ struct AnalyticsView: View {
         AnalyticsService.monthlySessionCounts(from: scopedEntries, monthsBack: 6)
     }
 
+    private var timeOfDayBuckets: [TimeOfDayBucket] {
+        AnalyticsService.timeOfDayBreakdown(from: scopedEntries)
+    }
+
     private var symptomFrequencies: [SymptomFrequency] {
         AnalyticsService.symptomFrequencies(from: scopedEntries)
     }
@@ -79,6 +83,7 @@ struct AnalyticsView: View {
                         summaryMetricsRow
                         weeklyEntriesCard
                         monthlyEntriesCard
+                        timeOfDayCard
                         intensityHistoryCard
                         if !durationHistory.isEmpty {
                             durationHistoryCard
@@ -179,6 +184,35 @@ struct AnalyticsView: View {
                 }
                 .frame(height: 160)
                 .accessibilityLabel("Sessions per month bar chart")
+            }
+        }
+    }
+
+    private var timeOfDayCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Time of Day")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Text("Recorded entry start times (informational only)")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+
+                Chart(timeOfDayBuckets) { bucket in
+                    BarMark(
+                        x: .value("Time of Day", bucket.label),
+                        y: .value("Entries", bucket.count)
+                    )
+                    .foregroundStyle(AppTheme.accent.opacity(0.75))
+                    .cornerRadius(4)
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading)
+                }
+                .frame(height: 150)
+                .accessibilityLabel("Time of day distribution chart")
             }
         }
     }

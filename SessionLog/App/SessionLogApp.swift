@@ -4,25 +4,25 @@ import SwiftUI
 @main
 struct SessionLogApp: App {
     let modelContainer: ModelContainer
+    let persistenceService: PersistenceService
 
     init() {
+        let service = PersistenceService()
+        self.persistenceService = service
         do {
-            let schema = Schema(versionedSchema: SessionLogSchemaV3.self)
-            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            self.modelContainer = try ModelContainer(
-                for: schema,
-                migrationPlan: SessionLogMigrationPlan.self,
-                configurations: [configuration]
-            )
+            let result = try PersistenceService.makeModelContainer()
+            self.modelContainer = result.container
+            service.configure(storeURL: result.storeURL)
         } catch {
-            // Never silently wipe user data on migration error.
+            // Never silently delete user data on store initialization errors.
+            PersistenceService.logger.fault("Persistent store failed to open: \(error.localizedDescription, privacy: .public)")
             fatalError("Failed to initialize SwiftData ModelContainer: \(error)")
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(persistence: persistenceService)
         }
         .modelContainer(modelContainer)
     }

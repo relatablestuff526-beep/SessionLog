@@ -26,13 +26,14 @@ struct ActiveSessionSnapshot: Codable, Equatable {
 }
 
 /// Manages the lifecycle, monotonic/wall-clock stopwatch, counters, persisted timeline events,
-/// and recovery of the single active live session.
+/// quick notes, in-session symptom check-ins, and recovery of the single active live session.
 @Observable
 final class LiveSessionManager {
     private static let snapshotKey = "sessionlog.activeSessionSnapshot"
 
     private let defaults: UserDefaults
     private let clock: SessionClockProviding
+    private let persistence: PersistenceService
 
     private var monotonicRunStart: TimeInterval?
     private var accumulatedActiveBeforeResume: TimeInterval = 0
@@ -40,17 +41,21 @@ final class LiveSessionManager {
     private(set) var activeEntry: SessionEntry?
     private(set) var status: SessionStatus = .notStarted
     private(set) var lastCompletedEntry: SessionEntry?
+    private(set) var pendingSummaryEntry: SessionEntry?
 
     var isPresentingActiveSession: Bool = false
     var isPresentingSummary: Bool = false
     var hapticsEnabled: Bool = true
+    var lastErrorMessage: String?
 
     init(
         defaults: UserDefaults = .standard,
-        clock: SessionClockProviding = SystemSessionClock()
+        clock: SessionClockProviding = SystemSessionClock(),
+        persistence: PersistenceService = PersistenceService()
     ) {
         self.defaults = defaults
         self.clock = clock
+        self.persistence = persistence
     }
 
     var hasActiveOrPausedSession: Bool {
@@ -67,6 +72,10 @@ final class LiveSessionManager {
 
     var startDate: Date? {
         activeEntry?.sessionStartDate ?? activeEntry?.timestamp
+    }
+
+    var activeTimelineEvents: [TimelineEvent] {
+        activeEntry?.sortedTimelineEvents ?? []
     }
 
     func currentElapsed(at wallNow: Date? = nil, monotonicNow: TimeInterval? = nil) -> TimeInterval {
@@ -145,7 +154,7 @@ final class LiveSessionManager {
 
         context.insert(entry)
         appendTimelineEvent(type: .started, at: now, to: entry, in: context)
-        try? context.save()
+        save(context, action: "start session")
 
         activeEntry = entry
         status = .active
@@ -174,7 +183,7 @@ final class LiveSessionManager {
             to: entry,
             in: context
         )
-        try? context.save()
+        save(context, action: "pause session")
 
         status = .paused
         accumulatedActiveBeforeResume = elapsed
@@ -203,13 +212,52 @@ final class LiveSessionManager {
             to: entry,
             in: context
         )
-        try? context.save()
+        save(context, action: "resume session")
 
         status = .active
         accumulatedActiveBeforeResume = currentElapsed(at: now, monotonicNow: clock.monotonicNow())
         monotonicRunStart = clock.monotonicNow()
         persistSnapshot(for: entry)
         triggerHaptic(.light)
+    }
+
+    /// Records a timestamped note on the active session's persisted timeline.
+    @discardableResult
+    func recordQuickNote(_ text: String, in context: ModelContext) -> Bool {
+        guard let entry = activeEntry, hasActiveOrPausedSession else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        let now = clock.now()
+        appendTimelineEvent(type: .note, at: now, detail: trimmed, to: entry, in: context)
+        entry.updatedAt = now
+        let saved = save(context, action: "save quick note")
+        triggerHaptic(.light)
+        return saved
+    }
+
+    /// Records an in-the-moment symptom observation onto the timeline and entry's symptom list.
+    @discardableResult
+    func recordInSessionSymptom(_ symptom: Symptom, in context: ModelContext) -> Bool {
+        guard let entry = activeEntry, hasActiveOrPausedSession else { return false }
+        let now = clock.now()
+        let current = Set(entry.symptoms)
+        let updated = Symptom.toggle(symptom, in: current)
+        entry.symptoms = Symptom.allCases.filter { updated.contains($0) }
+
+        if updated.contains(symptom) {
+            appendTimelineEvent(
+                type: .symptomNoticed,
+                at: now,
+                detail: symptom.displayName,
+                to: entry,
+                in: context
+            )
+        }
+        entry.updatedAt = now
+        let saved = save(context, action: "record symptom")
+        triggerHaptic(.light)
+        return saved
     }
 
     @discardableResult
@@ -236,18 +284,61 @@ final class LiveSessionManager {
             to: entry,
             in: context
         )
-        try? context.save()
+        guard save(context, action: "complete session") else {
+            // Keep session active so the user does not lose their data.
+            entry.sessionStatus = .paused
+            entry.pausedAt = now
+            return nil
+        }
 
         clearSnapshot()
-        lastCompletedEntry = entry
         activeEntry = nil
         status = .notStarted
         monotonicRunStart = nil
         accumulatedActiveBeforeResume = 0
-        isPresentingActiveSession = false
-        isPresentingSummary = true
+
+        // Queue summary presentation so it opens cleanly AFTER the fullScreenCover finishes dismissing.
+        pendingSummaryEntry = entry
+        lastCompletedEntry = entry
+        if isPresentingActiveSession {
+            isPresentingActiveSession = false
+        } else {
+            isPresentingSummary = true
+            pendingSummaryEntry = nil
+        }
         triggerHaptic(.medium)
         return entry
+    }
+
+    /// Presents a queued completion summary once `ActiveSessionView` finishes dismissing.
+    func presentPendingSummaryIfNeeded() {
+        guard let entry = pendingSummaryEntry else { return }
+        lastCompletedEntry = entry
+        pendingSummaryEntry = nil
+        isPresentingSummary = true
+    }
+
+    /// Permanently discards an accidentally started active or paused session.
+    @discardableResult
+    func discardActiveSession(in context: ModelContext) -> Bool {
+        guard let entry = activeEntry, hasActiveOrPausedSession else { return false }
+        context.delete(entry)
+        let saved = save(context, action: "discard active session")
+        resetAfterDataWipe()
+        return saved
+    }
+
+    /// Clears in-memory active session pointers after all SwiftData records are wiped.
+    func resetAfterDataWipe() {
+        clearSnapshot()
+        activeEntry = nil
+        lastCompletedEntry = nil
+        pendingSummaryEntry = nil
+        status = .notStarted
+        monotonicRunStart = nil
+        accumulatedActiveBeforeResume = 0
+        isPresentingActiveSession = false
+        isPresentingSummary = false
     }
 
     func incrementHit(in context: ModelContext) {
@@ -279,18 +370,28 @@ final class LiveSessionManager {
             return
         }
 
+        var modified = false
         if let snapshot = loadSnapshot(), snapshot.sessionID == entry.id {
             if (entry.hitCount ?? 0) == 0 && snapshot.hitCount > 0 {
                 entry.hitCount = snapshot.hitCount
+                modified = true
             }
             if (entry.blinkerCount ?? 0) == 0 && snapshot.blinkerCount > 0 {
                 entry.blinkerCount = snapshot.blinkerCount
+                modified = true
             }
             if entry.sessionStatus == .paused && entry.pausedAt == nil {
                 entry.pausedAt = snapshot.pausedAt
+                modified = true
             }
-            entry.accumulatedPausedDuration = max(entry.accumulatedPausedDuration, snapshot.accumulatedPausedDuration)
-            try? context.save()
+            if snapshot.accumulatedPausedDuration > entry.accumulatedPausedDuration {
+                entry.accumulatedPausedDuration = snapshot.accumulatedPausedDuration
+                modified = true
+            }
+        }
+
+        if modified {
+            save(context, action: "restore session snapshot")
         }
 
         adopt(entry: entry)
@@ -309,6 +410,11 @@ final class LiveSessionManager {
     func dismissSummary() {
         isPresentingSummary = false
         lastCompletedEntry = nil
+        pendingSummaryEntry = nil
+    }
+
+    func clearError() {
+        lastErrorMessage = nil
     }
 
     func loadSnapshot() -> ActiveSessionSnapshot? {
@@ -318,6 +424,8 @@ final class LiveSessionManager {
 
     // MARK: - Private Helpers
 
+    /// Inserts a timeline event and links only the owning side (`event.session = entry`)
+    /// so SwiftData maintains the inverse `entry.timelineEvents` relationship without duplicates.
     private func appendTimelineEvent(
         type: TimelineEventType,
         at timestamp: Date,
@@ -325,11 +433,16 @@ final class LiveSessionManager {
         to entry: SessionEntry,
         in context: ModelContext
     ) {
-        let event = TimelineEvent(type: type, timestamp: timestamp, detail: detail, session: entry)
+        let event = TimelineEvent(type: type, timestamp: timestamp, detail: detail)
         context.insert(event)
-        var events = entry.timelineEvents ?? []
-        events.append(event)
-        entry.timelineEvents = events
+        event.session = entry
+    }
+
+    @discardableResult
+    private func save(_ context: ModelContext, action: String) -> Bool {
+        let ok = persistence.save(context, action: action)
+        lastErrorMessage = persistence.lastErrorMessage
+        return ok
     }
 
     private func adopt(entry: SessionEntry) {
@@ -361,7 +474,14 @@ final class LiveSessionManager {
             },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
-        return try? context.fetch(descriptor).first
+        do {
+            return try context.fetch(descriptor).first
+        } catch {
+            let msg = "Failed to fetch active session: \(error.localizedDescription)"
+            PersistenceService.logger.error("\(msg, privacy: .public)")
+            lastErrorMessage = msg
+            return nil
+        }
     }
 
     private func updateCounter(keyPath: ReferenceWritableKeyPath<SessionEntry, Int?>, delta: Int, in context: ModelContext) {
@@ -370,7 +490,7 @@ final class LiveSessionManager {
         let updated = max(0, current + delta)
         entry[keyPath: keyPath] = updated
         entry.updatedAt = clock.now()
-        try? context.save()
+        save(context, action: "update counter")
         persistSnapshot(for: entry)
     }
 

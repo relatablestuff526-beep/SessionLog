@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// A single retrospective or live-tracked journal entry stored locally via SwiftData.
-/// All v2.0 and v3.0 properties are optional or defaulted for non-destructive lightweight migration.
+/// All v2.0, v3.0, and v3.1 properties are optional or defaulted for non-destructive lightweight migration.
 @Model
 final class SessionEntry {
     @Attribute(.unique) var id: UUID
@@ -41,8 +41,17 @@ final class SessionEntry {
     var environment: String?
     var generalActivity: String?
 
+    // MARK: - Context Tags v3.1 Property (optional string for safe lightweight migration)
+
+    var tagsCSV: String?
+
     @Relationship(deleteRule: .cascade, inverse: \TimelineEvent.session)
     var timelineEvents: [TimelineEvent]? = []
+
+    /// Suggested neutral context tags for quick selection.
+    static let suggestedTags: [String] = [
+        "Morning", "Evening", "Solo", "Social", "Indoors", "Outdoors", "Quiet", "Rest"
+    ]
 
     init(
         id: UUID = UUID(),
@@ -69,7 +78,8 @@ final class SessionEntry {
         postExperience: String? = nil,
         postObservations: String? = nil,
         environment: String? = nil,
-        generalActivity: String? = nil
+        generalActivity: String? = nil,
+        tags: [String] = []
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -96,7 +106,16 @@ final class SessionEntry {
         self.postObservations = Self.normalizedOptional(postObservations)
         self.environment = Self.normalizedOptional(environment)
         self.generalActivity = Self.normalizedOptional(generalActivity)
+        self.tagsCSV = Self.encodeTags(tags)
         self.timelineEvents = []
+    }
+
+    var tags: [String] {
+        get { Self.decodeTags(tagsCSV) }
+        set {
+            tagsCSV = Self.encodeTags(newValue)
+            updatedAt = Date()
+        }
     }
 
     var sessionStatus: SessionStatus {
@@ -116,7 +135,12 @@ final class SessionEntry {
     }
 
     var sortedTimelineEvents: [TimelineEvent] {
-        (timelineEvents ?? []).sorted { $0.timestamp < $1.timestamp }
+        (timelineEvents ?? []).sorted {
+            if $0.timestamp != $1.timestamp {
+                return $0.timestamp < $1.timestamp
+            }
+            return $0.id.uuidString < $1.id.uuidString
+        }
     }
 
     var hasEnhancedContext: Bool {
@@ -175,6 +199,46 @@ final class SessionEntry {
         return 0
     }
 
+    /// Generates a neutral plain-text summary suitable for sharing or discussing with a clinician.
+    func formattedShareSummary() -> String {
+        var lines: [String] = []
+        lines.append("SessionLog Entry Summary")
+        lines.append("Date: \(timestamp.formatted(date: .abbreviated, time: .omitted))")
+        lines.append("Start: \(effectiveStartDate.formatted(date: .omitted, time: .shortened))")
+        if let end = sessionEndDate {
+            lines.append("End: \(end.formatted(date: .omitted, time: .shortened))")
+        }
+        if let duration = formattedDuration {
+            lines.append("Duration: \(duration)")
+        }
+        if accumulatedPausedDuration > 0 {
+            lines.append("Paused: \(Self.formatElapsedDuration(accumulatedPausedDuration))")
+        }
+        lines.append("Subjective Intensity: \(subjectiveIntensity)/10 (self-reported)")
+        if let hits = hitCount {
+            lines.append("Recorded Hits: \(hits)")
+        }
+        if let blinkers = blinkerCount, blinkers > 0 {
+            lines.append("Recorded Blinkers: \(blinkers)")
+        }
+        if !symptoms.isEmpty {
+            lines.append("Recorded Symptoms: \(symptoms.map(\.displayName).joined(separator: ", "))")
+        }
+        if !tags.isEmpty {
+            lines.append("Tags: \(tags.joined(separator: ", "))")
+        }
+        if let preMood { lines.append("Before Mood: \(preMood)") }
+        if let preStressLevel { lines.append("Before Stress: \(preStressLevel)/10") }
+        if let postMood { lines.append("After Mood: \(postMood)") }
+        if let environment { lines.append("Environment: \(environment)") }
+        if let generalActivity { lines.append("Activity: \(generalActivity)") }
+        if let exposureNotes { lines.append("Exposure Notes: \(exposureNotes)") }
+        if let additionalNotes { lines.append("Notes: \(additionalNotes)") }
+        lines.append("")
+        lines.append("Note: Self-reported retrospective observations only. Not medical measurements or diagnoses.")
+        return lines.joined(separator: "\n")
+    }
+
     static func formatElapsedDuration(_ seconds: TimeInterval, showTenths: Bool = false) -> String {
         let clamped = max(0, seconds)
         let total = Int(clamped.rounded(.down))
@@ -191,6 +255,37 @@ final class SessionEntry {
         return showTenths
             ? String(format: "%02d:%02d.%d", minutes, secs, tenths)
             : String(format: "%02d:%02d", minutes, secs)
+    }
+
+    static func decodeTags(_ csv: String?) -> [String] {
+        guard let csv, !csv.isEmpty else { return [] }
+        var seen: Set<String> = []
+        var result: [String] = []
+        for raw in csv.split(separator: ",") {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let key = trimmed.lowercased()
+            if seen.insert(key).inserted {
+                result.append(trimmed)
+            }
+        }
+        return result
+    }
+
+    static func encodeTags(_ tags: [String]) -> String? {
+        var seen: Set<String> = []
+        var cleaned: [String] = []
+        for tag in tags {
+            let sanitized = tag
+                .replacingOccurrences(of: ",", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sanitized.isEmpty else { continue }
+            let key = sanitized.lowercased()
+            if seen.insert(key).inserted {
+                cleaned.append(sanitized)
+            }
+        }
+        return cleaned.isEmpty ? nil : cleaned.joined(separator: ",")
     }
 
     private static func normalizedOptional(_ value: String?) -> String? {

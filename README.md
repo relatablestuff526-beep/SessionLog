@@ -1,19 +1,27 @@
-# SessionLog 3.0 — Premium Edition
+# SessionLog 3.1
 
-A minimalist, private, local-first iOS journal for live and retrospective session tracking, timelines, calendar navigation, and informational analytics. Built exclusively with native Apple frameworks (SwiftUI, SwiftData, Swift Charts, LocalAuthentication) and zero third-party dependencies.
+A minimalist, private, local-first iOS journal for live and retrospective session tracking, timelines, calendar navigation, and informational analytics. Built exclusively with native Apple frameworks (SwiftUI, SwiftData, Swift Charts, LocalAuthentication, UniformTypeIdentifiers) and zero third-party dependencies.
 
 SessionLog is neutral and harm-reduction-oriented. It does not encourage consumption, recommend doses, optimize intoxication, or gamify substance use.
 
-## What's New in 3.0
+## What's New in 3.1
 
-- **5-Tab Native Navigation:** Home, History, Calendar, Insights, and Settings with a persistent `ActiveSessionBanner` while a session is in progress.
-- **Redesigned Home Dashboard:** Greeting, current date, total sessions, total journal time, active session card (or Start Session), personal insights, 7-day weekly overview chart, 3 most recent sessions, and symptom observations.
-- **Persisted Session Timelines:** Vertical timeline on every session showing `started`, `paused`, `resumed`, and `ended` events with timestamps, elapsed/paused durations, and counters.
-- **Interactive Monthly Calendar:** Month navigation, session dot indicators, today highlight, selected-day list, empty states, and monthly summary.
-- **Insights (Swift Charts):** Selectable `7D / 30D / 90D / All` time ranges, sessions per week/month, subjective intensity history, duration history, symptom frequency, and descriptive symptom co-occurrence.
-- **Enhanced Journal Entries:** Optional Before Session, After Session, and Additional Context fields.
-- **Upgraded History:** Search notes/dates/context/symptoms, filter by date/intensity/symptom, sort newest or oldest first.
-- **Privacy Center & Settings:** Adaptive System/Dark/Light theme, selectable accent presets, haptics/stopwatch/calendar preferences, honest local-only storage & backup disclosure, Face ID lock, JSON/CSV export, and confirmed deletion.
+- **Persistence & History Reliability Fixes:**
+  - Replaced the single-version `SchemaMigrationPlan` with automatic SwiftData lightweight migration via `PersistenceService` so existing v1.0/v2.0/v3.0 stores open without rejecting prior schema hashes.
+  - Ensures `Library/Application Support` exists before opening `default.store`.
+  - Eliminated silent `try? context.save()` calls across the app — all saves log errors and surface alerts if anything fails.
+  - Fixed inverse relationship double-insertion on `TimelineEvent` and flushed pending changes on app `.inactive`/`.background`.
+  - Sequenced `.fullScreenCover` dismissal before presenting the `SessionSummaryView` sheet.
+  - Allowed `hitCount == 0` when editing/saving sessions, fixed modal `Cancel` dismissal, and cleared active session pointers when deleting all records.
+- **New Features:**
+  - Live **Quick Notes** and **In-Session Symptom Check-Ins** persisted directly onto the session timeline (plus **Discard Session** option).
+  - **In Progress** section and `+` quick-log button inside **History**, plus a **Concerning** symptoms filter chip.
+  - **Calendar `+` / Add** button to log entries directly on the selected date.
+  - Optional reusable **Context Tags** (searchable, exported/imported in JSON & CSV).
+  - **JSON Backup Import** with UUID deduplication in Privacy Center.
+  - **Storage Health** readout (saved sessions, timeline events, local store size, last verified save).
+  - **Share Entry Summary** (plain-text neutral summary with disclaimer) and **Before → After** mood card on `SessionDetailView`.
+  - **Time of Day** informational chart in **Insights**.
 
 ## Requirements
 

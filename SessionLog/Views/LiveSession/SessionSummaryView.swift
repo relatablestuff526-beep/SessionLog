@@ -6,6 +6,7 @@ struct SessionSummaryView: View {
     @Environment(\.dismiss) private var dismiss
 
     let entry: SessionEntry
+    var persistence: PersistenceService = PersistenceService()
     var onDone: (() -> Void)?
 
     @State private var subjectiveIntensity: Int
@@ -14,9 +15,16 @@ struct SessionSummaryView: View {
     @State private var additionalNotes: String
     @State private var hitCount: Int
     @State private var blinkerCount: Int
+    @State private var selectedTags: Set<String>
+    @State private var saveError: String?
 
-    init(entry: SessionEntry, onDone: (() -> Void)? = nil) {
+    init(
+        entry: SessionEntry,
+        persistence: PersistenceService = PersistenceService(),
+        onDone: (() -> Void)? = nil
+    ) {
         self.entry = entry
+        self.persistence = persistence
         self.onDone = onDone
         _subjectiveIntensity = State(initialValue: entry.subjectiveIntensity)
         _selectedSymptoms = State(initialValue: Set(entry.symptoms))
@@ -24,6 +32,7 @@ struct SessionSummaryView: View {
         _additionalNotes = State(initialValue: entry.additionalNotes ?? "")
         _hitCount = State(initialValue: max(0, entry.hitCount ?? 0))
         _blinkerCount = State(initialValue: max(0, entry.blinkerCount ?? 0))
+        _selectedTags = State(initialValue: Set(entry.tags))
     }
 
     private var hasSevereSymptoms: Bool {
@@ -48,6 +57,12 @@ struct SessionSummaryView: View {
                         title: "Total Elapsed",
                         value: SessionEntry.formatElapsedDuration(entry.elapsedDuration)
                     )
+                    if entry.accumulatedPausedDuration >= 1 {
+                        summaryRow(
+                            title: "Total Paused",
+                            value: SessionEntry.formatElapsedDuration(entry.accumulatedPausedDuration)
+                        )
+                    }
                     Stepper("Hits: \(hitCount)", value: $hitCount, in: 0...500)
                     Stepper("Blinkers: \(blinkerCount)", value: $blinkerCount, in: 0...500)
                 }
@@ -74,6 +89,33 @@ struct SessionSummaryView: View {
                         Text("Self-reported subjective experience only, not a measurement.")
                             .font(.caption)
                             .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section("Context Tags (Optional)") {
+                    FlowLayout(spacing: 8) {
+                        ForEach(SessionEntry.suggestedTags, id: \.self) { tag in
+                            let active = selectedTags.contains(tag)
+                            Button {
+                                if active {
+                                    selectedTags.remove(tag)
+                                } else {
+                                    selectedTags.insert(tag)
+                                }
+                            } label: {
+                                Text(tag)
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(active ? AppTheme.accentMuted : AppTheme.surfaceElevated)
+                                    )
+                                    .foregroundStyle(active ? AppTheme.accent : AppTheme.textSecondary)
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 }
@@ -133,6 +175,17 @@ struct SessionSummaryView: View {
                     .fontWeight(.semibold)
                 }
             }
+            .alert(
+                "Could Not Save Summary",
+                isPresented: Binding(
+                    get: { saveError != nil },
+                    set: { if !$0 { saveError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -153,12 +206,17 @@ struct SessionSummaryView: View {
         entry.blinkerCount = max(0, blinkerCount)
         entry.subjectiveIntensity = max(1, min(10, subjectiveIntensity))
         entry.symptoms = Symptom.allCases.filter { selectedSymptoms.contains($0) }
+        entry.tags = selectedTags.sorted()
         let trimmedExposure = exposureNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.exposureNotes = trimmedExposure.isEmpty ? nil : trimmedExposure
         let trimmedNotes = additionalNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.additionalNotes = trimmedNotes.isEmpty ? nil : trimmedNotes
         entry.updatedAt = Date()
-        try? modelContext.save()
+
+        guard persistence.save(modelContext, action: "save session summary") else {
+            saveError = persistence.lastErrorMessage ?? "Failed to save session summary."
+            return
+        }
 
         onDone?()
         dismiss()

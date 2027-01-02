@@ -4,8 +4,16 @@ import SwiftUI
 struct HistoryView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SessionEntry.timestamp, order: .reverse) private var entries: [SessionEntry]
+    var liveSession: LiveSessionManager?
+    var persistence: PersistenceService = PersistenceService()
+
     @State private var viewModel = HistoryViewModel()
     @State private var entryToDelete: SessionEntry?
+    @State private var showLogSheet = false
+
+    private var inProgressEntries: [SessionEntry] {
+        entries.filter(\.isLiveOrPaused)
+    }
 
     private var filteredEntries: [SessionEntry] {
         viewModel.filteredEntries(from: AnalyticsService.completedEntries(from: entries))
@@ -16,33 +24,82 @@ struct HistoryView: View {
             VStack(spacing: 0) {
                 filterBar
 
-                if filteredEntries.isEmpty {
+                if filteredEntries.isEmpty && inProgressEntries.isEmpty {
                     ContentUnavailableView(
                         viewModel.hasActiveFilters ? "No Matching Entries" : "No Sessions Recorded",
                         systemImage: "clock.arrow.circlepath",
                         description: Text(
                             viewModel.hasActiveFilters
                             ? "Try adjusting your search or filters."
-                            : "Completed sessions will appear here in chronological order."
+                            : "Tap + to log a session, or start a live session from Home."
                         )
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
-                        ForEach(filteredEntries) { entry in
-                            NavigationLink {
-                                SessionDetailView(entry: entry)
-                            } label: {
-                                HistoryRowView(entry: entry)
-                            }
-                            .listRowBackground(AppTheme.surface)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    entryToDelete = entry
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
+                        if !inProgressEntries.isEmpty && !viewModel.hasActiveFilters {
+                            Section("In Progress") {
+                                ForEach(inProgressEntries) { entry in
+                                    Button {
+                                        if let liveSession {
+                                            liveSession.restoreActiveSession(in: modelContext)
+                                            liveSession.isPresentingActiveSession = true
+                                        }
+                                    } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                HStack(spacing: 6) {
+                                                    Circle()
+                                                        .fill(entry.sessionStatus == .active ? AppTheme.accent : AppTheme.secondaryAccent)
+                                                        .frame(width: 7, height: 7)
+                                                    Text(entry.sessionStatus.displayName)
+                                                        .font(.subheadline.weight(.semibold))
+                                                        .foregroundStyle(AppTheme.textPrimary)
+                                                }
+                                                Text("Started \(entry.effectiveStartDate.formatted(date: .abbreviated, time: .shortened))")
+                                                    .font(.caption)
+                                                    .foregroundStyle(AppTheme.textSecondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "arrow.up.right.circle")
+                                                .foregroundStyle(AppTheme.accent)
+                                        }
+                                        .padding(.vertical, 2)
+                                    }
+                                    .listRowBackground(AppTheme.surfaceElevated)
                                 }
                             }
+                        }
+
+                        if !filteredEntries.isEmpty {
+                            Section {
+                                ForEach(filteredEntries) { entry in
+                                    NavigationLink {
+                                        SessionDetailView(entry: entry, persistence: persistence)
+                                    } label: {
+                                        HistoryRowView(entry: entry)
+                                    }
+                                    .listRowBackground(AppTheme.surface)
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                        Button(role: .destructive) {
+                                            entryToDelete = entry
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
+                                    }
+                                }
+                            } header: {
+                                if !inProgressEntries.isEmpty && !viewModel.hasActiveFilters {
+                                    Text("Completed Sessions")
+                                }
+                            }
+                        } else if viewModel.hasActiveFilters {
+                            ContentUnavailableView(
+                                "No Matching Entries",
+                                systemImage: "line.3.horizontal.decrease.circle",
+                                description: Text("Try adjusting your search or filters.")
+                            )
+                            .listRowBackground(Color.clear)
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -51,26 +108,42 @@ struct HistoryView: View {
             }
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("History")
-            .searchable(text: $viewModel.searchText, prompt: "Search notes, date, or symptoms")
+            .searchable(text: $viewModel.searchText, prompt: "Search notes, tags, date, or symptoms")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(HistorySortOrder.allCases) { order in
-                            Button {
-                                viewModel.sortOrder = order
-                            } label: {
-                                if viewModel.sortOrder == order {
-                                    Label(order.rawValue, systemImage: "checkmark")
-                                } else {
-                                    Text(order.rawValue)
+                    HStack(spacing: 12) {
+                        Menu {
+                            ForEach(HistorySortOrder.allCases) { order in
+                                Button {
+                                    viewModel.sortOrder = order
+                                } label: {
+                                    if viewModel.sortOrder == order {
+                                        Label(order.rawValue, systemImage: "checkmark")
+                                    } else {
+                                        Text(order.rawValue)
+                                    }
                                 }
                             }
+                        } label: {
+                            Image(systemName: "arrow.up.arrow.down")
+                                .accessibilityLabel("Sort entries")
                         }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .accessibilityLabel("Sort entries")
+
+                        Button {
+                            showLogSheet = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .accessibilityLabel("Log a session")
+                        }
                     }
                 }
+            }
+            .sheet(isPresented: $showLogSheet) {
+                LogSessionView(
+                    liveSession: liveSession,
+                    persistence: persistence,
+                    isPresentedModally: true
+                )
             }
             .confirmationDialog(
                 "Delete this session entry?",
@@ -83,7 +156,7 @@ struct HistoryView: View {
                 Button("Delete", role: .destructive) {
                     if let entry = entryToDelete {
                         modelContext.delete(entry)
-                        try? modelContext.save()
+                        persistence.save(modelContext, action: "delete session")
                         entryToDelete = nil
                     }
                 }
@@ -163,6 +236,18 @@ struct HistoryView: View {
                     )
                 }
 
+                Button {
+                    viewModel.concerningSymptomsOnly.toggle()
+                } label: {
+                    filterChip(
+                        title: "Concerning",
+                        systemImage: "exclamationmark.triangle",
+                        active: viewModel.concerningSymptomsOnly,
+                        activeBackground: AppTheme.cautionMuted,
+                        activeForeground: AppTheme.caution
+                    )
+                }
+
                 if viewModel.hasActiveFilters {
                     Button {
                         viewModel.clearFilters()
@@ -180,7 +265,13 @@ struct HistoryView: View {
         }
     }
 
-    private func filterChip(title: String, systemImage: String, active: Bool) -> some View {
+    private func filterChip(
+        title: String,
+        systemImage: String,
+        active: Bool,
+        activeBackground: Color = AppTheme.accentMuted,
+        activeForeground: Color = AppTheme.textPrimary
+    ) -> some View {
         HStack(spacing: 5) {
             Image(systemName: systemImage)
                 .font(.caption)
@@ -189,10 +280,10 @@ struct HistoryView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .foregroundStyle(active ? AppTheme.textPrimary : AppTheme.textSecondary)
+        .foregroundStyle(active ? activeForeground : AppTheme.textSecondary)
         .background(
             Capsule(style: .continuous)
-                .fill(active ? AppTheme.accentMuted : AppTheme.surface)
+                .fill(active ? activeBackground : AppTheme.surface)
         )
     }
 }
@@ -235,6 +326,21 @@ private struct HistoryRowView: View {
                     Label("\(blinkers) \(blinkers == 1 ? "blinker" : "blinkers")", systemImage: "timer")
                         .font(.caption)
                         .foregroundStyle(AppTheme.secondaryAccent)
+                }
+            }
+
+            if !entry.tags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(entry.tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(AppTheme.secondaryAccent)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(AppTheme.secondaryAccentMuted, in: Capsule())
+                        }
+                    }
                 }
             }
 
