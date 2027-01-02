@@ -187,7 +187,7 @@ struct ActiveSessionView: View {
             if liveSession.canUndoCounter {
                 Button {
                     withAnimation(.snappy(duration: 0.18)) {
-                        liveSession.undoLastCounterChange(in: modelContext)
+                        _ = liveSession.undoLastCounterChange(in: modelContext)
                     }
                 } label: {
                     HStack(spacing: 6) {
