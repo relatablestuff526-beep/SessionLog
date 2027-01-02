@@ -5,6 +5,10 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \SessionEntry.timestamp, order: .reverse) private var entries: [SessionEntry]
+    @Query(sort: \BreakRecord.startDate, order: .reverse) private var breaks: [BreakRecord]
+    @Query(sort: \WellnessEntry.timestamp, order: .reverse) private var wellnessEntries: [WellnessEntry]
+    @Query(sort: \JournalNote.timestamp, order: .reverse) private var journalNotes: [JournalNote]
+
     @Bindable var lockManager: PrivacyLockManager
     @Bindable var liveSession: LiveSessionManager
     @Bindable var settings: AppSettingsStore
@@ -14,9 +18,14 @@ struct DashboardView: View {
     var onOpenHistory: () -> Void
 
     @State private var showRetrospectiveLogSheet = false
+    @State private var showCustomizeSheet = false
 
     private var completedEntries: [SessionEntry] {
         AnalyticsService.completedEntries(from: entries)
+    }
+
+    private var activeBreak: BreakRecord? {
+        breaks.first(where: \.isActive)
     }
 
     private var totalDurationFormatted: String {
@@ -50,23 +59,19 @@ struct DashboardView: View {
         }
     }
 
+    private var sectionSpacing: CGFloat {
+        settings.displayDensity == .compact ? 10 : AppTheme.spacingMD
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: AppTheme.spacingMD) {
+                VStack(spacing: sectionSpacing) {
                     topHeader
 
-                    if liveSession.hasActiveOrPausedSession {
-                        activeSessionCard
-                    } else {
-                        startSessionSection
+                    ForEach(settings.visibleWidgets) { widget in
+                        widgetView(for: widget)
                     }
-
-                    overviewMetricsRow
-                    personalInsightsCard
-                    weeklyOverviewCard
-                    recentActivityCard
-                    symptomObservationsCard
                 }
                 .padding(AppTheme.screenPadding)
             }
@@ -79,11 +84,19 @@ struct DashboardView: View {
                         .foregroundStyle(AppTheme.textPrimary)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        onOpenSettings()
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .accessibilityLabel("Settings")
+                    HStack(spacing: 12) {
+                        Button {
+                            showCustomizeSheet = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .accessibilityLabel("Customize dashboard")
+                        }
+                        Button {
+                            onOpenSettings()
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .accessibilityLabel("Settings")
+                        }
                     }
                 }
             }
@@ -97,6 +110,39 @@ struct DashboardView: View {
                     onOpenHistory()
                 }
             }
+            .sheet(isPresented: $showCustomizeSheet) {
+                DashboardCustomizationSheet(settings: settings)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func widgetView(for widget: DashboardWidgetKind) -> some View {
+        switch widget {
+        case .sessionAction:
+            if liveSession.hasActiveOrPausedSession {
+                activeSessionCard
+            } else {
+                startSessionSection
+            }
+        case .overviewMetrics:
+            overviewMetricsRow
+        case .breakStatus:
+            breakStatusCard
+        case .wellnessOverview:
+            wellnessOverviewCard
+        case .quickUtilities:
+            quickUtilitiesRow
+        case .weeklyChart:
+            weeklyOverviewCard
+        case .calendarPreview:
+            calendarPreviewCard
+        case .recentActivity:
+            recentActivityCard
+        case .symptomObservations:
+            symptomObservationsCard
+        case .privacyStatus:
+            privacyStatusCard
         }
     }
 
@@ -236,36 +282,133 @@ struct DashboardView: View {
         }
     }
 
-    private var personalInsightsCard: some View {
-        CardView {
-            VStack(alignment: .leading, spacing: 8) {
+    private var breakStatusCard: some View {
+        NavigationLink {
+            BreakTrackerView(persistence: persistence)
+        } label: {
+            CardView {
                 HStack {
-                    Text("PERSONAL INSIGHTS")
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(AppTheme.textTertiary)
-                    Spacer()
-                    Button("Insights") {
-                        onOpenInsights()
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppTheme.secondaryAccent)
-                }
-
-                if completedEntries.isEmpty {
-                    Text("Record sessions to view neutral summaries of your local journal history.")
-                        .font(.subheadline)
+                    Image(systemName: "pause.circle")
+                        .font(.title3)
+                        .foregroundStyle(AppTheme.secondaryAccent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(activeBreak != nil ? "Personal Break Ongoing" : "Break Tracker")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text(
+                            activeBreak != nil
+                            ? "Duration: \(activeBreak!.formattedDuration()) • Tap to view or update"
+                            : "\(breaks.count) recorded breaks • Tap to log a break"
+                        )
+                        .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
-                } else {
-                    let avgIntensity = AnalyticsService.averageIntensity(from: completedEntries) ?? 0
-                    let avgDuration = AnalyticsService.averageDurationMinutes(from: completedEntries)
-                    Text(
-                        avgDuration != nil
-                        ? "Across \(completedEntries.count) completed entries, average recorded intensity is \(String(format: "%.1f", avgIntensity))/10 and average duration is \(Int(avgDuration!.rounded())) min."
-                        : "Across \(completedEntries.count) completed entries, average recorded intensity is \(String(format: "%.1f", avgIntensity))/10."
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+        }
+    }
+
+    private var wellnessOverviewCard: some View {
+        let todaysWater = wellnessEntries
+            .filter { Calendar.current.isDateInToday($0.timestamp) }
+            .reduce(0) { $0 + $1.hydrationCups }
+        return NavigationLink {
+            WellnessCenterView(settings: settings, persistence: persistence)
+        } label: {
+            CardView {
+                HStack {
+                    Image(systemName: "heart.text.square")
+                        .font(.title3)
+                        .foregroundStyle(settings.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Wellness Overview")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text("Hydration today: \(todaysWater) cups • \(wellnessEntries.count) check-ins • \(journalNotes.count) notes")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+        }
+    }
+
+    private var quickUtilitiesRow: some View {
+        HStack(spacing: 10) {
+            NavigationLink {
+                ComfortToolkitView(settings: settings, persistence: persistence)
+            } label: {
+                quickUtilityTile(title: "Breathe", icon: "wind", color: AppTheme.secondaryAccent)
+            }
+            NavigationLink {
+                KnowledgeCenterView()
+            } label: {
+                quickUtilityTile(title: "Learn", icon: "books.vertical", color: settings.accentColor)
+            }
+            NavigationLink {
+                SafetyInfoView(settings: settings)
+            } label: {
+                quickUtilityTile(title: "Safety", icon: "cross.case.fill", color: AppTheme.caution)
+            }
+            NavigationLink {
+                GlobalSearchView(settings: settings)
+            } label: {
+                quickUtilityTile(title: "Search", icon: "magnifyingglass", color: AppTheme.secondaryAccent)
+            }
+        }
+    }
+
+    private func quickUtilityTile(title: String, icon: String, color: Color) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(color)
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(AppTheme.textPrimary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                .fill(AppTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous)
+                .strokeBorder(AppTheme.separator, lineWidth: 1)
+        )
+    }
+
+    private var calendarPreviewCard: some View {
+        let summary = CalendarService.monthlySummary(for: Date(), from: entries, calendar: settings.calendar)
+        return NavigationLink {
+            CalendarView(settings: settings, liveSession: liveSession, persistence: persistence)
+        } label: {
+            CardView {
+                HStack {
+                    Image(systemName: "calendar")
+                        .font(.title3)
+                        .foregroundStyle(settings.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("This Month on Calendar")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text("\(summary.sessionCount) sessions across \(summary.activeDays) days")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
                 }
             }
         }
@@ -280,9 +423,11 @@ struct DashboardView: View {
                         .tracking(0.8)
                         .foregroundStyle(AppTheme.textTertiary)
                     Spacer()
-                    Text("7 Days")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
+                    Button("Insights") {
+                        onOpenInsights()
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryAccent)
                 }
 
                 Chart(dailyCounts, id: \.date) { item in
@@ -296,7 +441,7 @@ struct DashboardView: View {
                 .chartYAxis {
                     AxisMarks(position: .leading)
                 }
-                .frame(height: 140)
+                .frame(height: settings.dashboardLayout == .compact ? 110 : 140)
                 .accessibilityLabel("Weekly session overview chart for the last 7 days")
             }
         }
@@ -381,6 +526,95 @@ struct DashboardView: View {
                             SymptomBadge(symptom: symptom, compact: true)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private var privacyStatusCard: some View {
+        NavigationLink {
+            PrivacySettingsView(
+                lockManager: lockManager,
+                settings: settings,
+                liveSession: liveSession,
+                persistence: persistence
+            )
+        } label: {
+            CardView {
+                HStack(spacing: 10) {
+                    Image(systemName: lockManager.isLockEnabled ? "lock.shield.fill" : "lock.shield")
+                        .foregroundStyle(lockManager.isLockEnabled ? settings.accentColor : AppTheme.textSecondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Privacy Status: Local-Only")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text(lockManager.isLockEnabled ? "Face ID / Passcode lock enabled • Zero tracking" : "On-device storage • Tap to configure Privacy Vault")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+        }
+    }
+}
+
+private struct DashboardCustomizationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var settings: AppSettingsStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Layout & Density") {
+                    Picker("Dashboard Layout", selection: $settings.dashboardLayout) {
+                        ForEach(DashboardLayoutStyle.allCases) { style in
+                            Text(style.rawValue).tag(style)
+                        }
+                    }
+                    Picker("Display Density", selection: $settings.displayDensity) {
+                        ForEach(DisplayDensity.allCases) { density in
+                            Text(density.rawValue).tag(density)
+                        }
+                    }
+                }
+                .listRowBackground(AppTheme.surface)
+
+                Section {
+                    ForEach(settings.widgetOrder) { widget in
+                        HStack {
+                            Image(systemName: widget.systemImage)
+                                .foregroundStyle(settings.accentColor)
+                                .frame(width: 22)
+                            Text(widget.displayName)
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { !settings.hiddenWidgets.contains(widget) },
+                                set: { _ in settings.toggleWidget(widget) }
+                            ))
+                            .labelsHidden()
+                            .tint(settings.accentColor)
+                        }
+                    }
+                    .onMove { source, destination in
+                        settings.moveWidgets(from: source, to: destination)
+                    }
+                } header: {
+                    Text("Widgets (Drag to Reorder)")
+                }
+                .listRowBackground(AppTheme.surface)
+            }
+            .environment(\.editMode, .constant(.active))
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("Customize Dashboard")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
         }

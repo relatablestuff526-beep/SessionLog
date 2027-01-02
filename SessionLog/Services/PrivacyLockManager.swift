@@ -2,7 +2,7 @@ import Foundation
 import LocalAuthentication
 import Observation
 
-/// Manages optional on-device Face ID / passcode locking state.
+/// Manages optional on-device Face ID / passcode locking state and automatic lock timeout.
 @Observable
 final class PrivacyLockManager {
     private static let enabledKey = "sessionlog.privacyLockEnabled"
@@ -10,12 +10,15 @@ final class PrivacyLockManager {
     private let defaults: UserDefaults
     private let authenticator: (String) async -> Result<Bool, Error>
 
+    private var backgroundedAt: Date?
+
     var isLockEnabled: Bool {
         didSet {
             defaults.set(isLockEnabled, forKey: Self.enabledKey)
             if !isLockEnabled {
                 isUnlocked = true
                 lastErrorMessage = nil
+                backgroundedAt = nil
             }
         }
     }
@@ -45,6 +48,26 @@ final class PrivacyLockManager {
         }
     }
 
+    func handleBackgrounded(timeout: AutoLockTimeout, now: Date = Date()) {
+        guard isLockEnabled else { return }
+        backgroundedAt = now
+        if timeout == .immediate {
+            isUnlocked = false
+            lastErrorMessage = nil
+        }
+    }
+
+    func handleForegrounded(timeout: AutoLockTimeout, now: Date = Date()) {
+        guard isLockEnabled, isUnlocked, let bg = backgroundedAt, let threshold = timeout.seconds else {
+            return
+        }
+        if now.timeIntervalSince(bg) >= threshold {
+            isUnlocked = false
+            lastErrorMessage = nil
+        }
+        backgroundedAt = nil
+    }
+
     @MainActor
     func unlock() async {
         guard isLockEnabled else {
@@ -57,6 +80,7 @@ final class PrivacyLockManager {
         case .success(let authenticated):
             isUnlocked = authenticated
             lastErrorMessage = authenticated ? nil : "Authentication was not completed."
+            if authenticated { backgroundedAt = nil }
         case .failure(let error):
             isUnlocked = false
             lastErrorMessage = error.localizedDescription

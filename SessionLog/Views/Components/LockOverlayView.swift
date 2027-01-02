@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LockOverlayView: View {
     @Bindable var lockManager: PrivacyLockManager
+    var settings: AppSettingsStore = AppSettingsStore()
+    @State private var showEmergencySafety = false
 
     var body: some View {
         ZStack {
@@ -9,9 +11,11 @@ struct LockOverlayView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 20) {
+                Spacer()
+
                 Image(systemName: "lock.shield")
                     .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(AppTheme.accent)
+                    .foregroundStyle(settings.accentColor)
                     .accessibilityHidden(true)
 
                 VStack(spacing: 6) {
@@ -42,13 +46,38 @@ struct LockOverlayView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous))
+                        .background(settings.accentColor, in: RoundedRectangle(cornerRadius: AppTheme.smallCornerRadius, style: .continuous))
                         .foregroundStyle(Color.white)
                 }
                 .padding(.horizontal, 32)
                 .accessibilityHint("Prompts for Face ID or device passcode")
+
+                Spacer()
+
+                Button {
+                    showEmergencySafety = true
+                } label: {
+                    Label("Emergency & Safety Information", systemImage: "cross.case.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.caution)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.cautionMuted, in: Capsule())
+                }
+                .padding(.bottom, 24)
+                .accessibilityHint("Opens emergency contacts and safety guidance without unlocking")
             }
             .padding()
+        }
+        .sheet(isPresented: $showEmergencySafety) {
+            NavigationStack {
+                SafetyInfoView(settings: settings, isUnauthenticatedAccess: true)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { showEmergencySafety = false }
+                        }
+                    }
+            }
         }
     }
 }

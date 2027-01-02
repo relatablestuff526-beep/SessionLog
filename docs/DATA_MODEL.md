@@ -1,53 +1,26 @@
-# Data Model Documentation (SessionLog 3.1)
+# Data Architecture & Migration Documentation (SessionLog 6.0.0)
 
-SessionLog persists all data locally using **SwiftData** managed by `PersistenceService` (`default.store` in `Library/Application Support`).
+SessionLog 6.0.0 persists all user data locally in SwiftData (`Library/Application Support/default.store`) managed by `PersistenceService`.
 
-## Migration Safety
+## Non-Destructive Migration
 
-- Opens `Schema([SessionEntry.self, TimelineEvent.self])` without a single-version `SchemaMigrationPlan` so existing v1.0, v2.0, and v3.0 stores migrate seamlessly via automatic lightweight migration.
-- All properties added since v1.0 are optional or carry safe defaults.
-- Existing session `id` values are preserved.
-- `PersistenceService` ensures the `Application Support` directory exists prior to store open, logs errors via `os.Logger`, surfaces save failures via UI alerts, and never silently deletes user data.
+- Preserves the bundle identifier (`com.sessionlog.app`) and `default.store` path from v1.0–v3.1.
+- Opens `Schema(SessionLogSchemaInfo.models)` directly so existing stores migrate via SwiftData automatic lightweight migration without data loss.
+- All newly added fields on `SessionEntry` are optional or defaulted; all new v6.0 models are additive tables.
 
-## Entities
+## Persistent Models (10 Entities)
 
-### `SessionEntry`
+1. `SessionEntry` — Live and retrospective sessions, counters, subjective intensity, symptoms, before/after/context fields, tags, and cascade-deleted `timelineEvents`.
+2. `TimelineEvent` — Persisted lifecycle & check-in events (`started`, `paused`, `resumed`, `note`, `symptom_noticed`, `ended`).
+3. `SymptomEntry` — Standalone timestamped symptom observation (category/custom name, 1–10 severity, duration, notes).
+4. `JournalNote` — Rich journal entry with title, body, category, tags, pinning, attachment description, and JSON-encoded revision history (`JournalRevision`).
+5. `CustomTag` — Reusable user-defined tag.
+6. `BreakRecord` — Neutral personal break record with start/end dates, reasons, mood/sleep observations, reflections, and notes.
+7. `WellnessEntry` — Daily mood, stress (1–10), hydration cups, and wellbeing notes.
+8. `SleepEntry` — Sleep duration hours, 1–5 restfulness rating, and notes.
+9. `UserPreference` — Key-value persisted preference record.
+10. `BackupMetadata` — Audit log of user-initiated exports (format, encryption status, item count, filename).
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `UUID` (`@Attribute(.unique)`) | Yes | `UUID()` | Unique identifier. |
-| `timestamp` | `Date` | Yes | `Date()` | Session date/time. |
-| `sessionStartDate` | `Date?` | No | `nil` | Exact live session start timestamp. |
-| `sessionEndDate` | `Date?` | No | `nil` | Exact live session end timestamp. |
-| `elapsedDuration` | `TimeInterval` | Yes | `0` | Active elapsed seconds (excluding paused intervals). |
-| `durationMinutes` | `Int?` | No | `nil` | Optional duration in minutes. |
-| `hitCount` | `Int?` | No | `nil` | Optional hit count (`>= 0`). |
-| `blinkerCount` | `Int?` | No | `nil` | Optional blinker count (`>= 0`). |
-| `sessionStatusRawValue` | `String` | Yes | `"completed"` | Backing value for `SessionStatus`. |
-| `pausedAt` | `Date?` | No | `nil` | Timestamp when currently paused. |
-| `accumulatedPausedDuration` | `TimeInterval` | Yes | `0` | Total paused seconds. |
-| `subjectiveIntensity` | `Int` | Yes | `5` | Self-reported 1–10 intensity. |
-| `exposureNotes` | `String?` | No | `nil` | Optional exposure notes. |
-| `symptomRawValues` | `[String]` | Yes | `[]` | Backing array for `Symptom`. |
-| `additionalNotes` | `String?` | No | `nil` | Optional overall notes. |
-| `preMood` / `postMood` | `String?` | No | `nil` | Optional mood before/after session. |
-| `preStressLevel` | `Int?` | No | `nil` | Optional 1–10 stress level before session. |
-| `preWellbeingNotes` | `String?` | No | `nil` | Optional wellbeing notes before session. |
-| `postExperience` / `postObservations` | `String?` | No | `nil` | Optional after-session notes. |
-| `environment` / `generalActivity` | `String?` | No | `nil` | Optional context metadata. |
-| `tagsCSV` | `String?` | No | `nil` | Comma-separated optional context tags (migration-safe string). |
-| `timelineEvents` | `[TimelineEvent]?` | No | `[]` | Cascade-deleted persisted lifecycle and check-in timeline. |
+## Encrypted Backup Format (`.slbackup`)
 
-### `TimelineEvent`
-
-| Property | Type | Required | Description |
-| --- | --- | --- | --- |
-| `id` | `UUID` (`@Attribute(.unique)`) | Yes | Unique event ID. |
-| `typeRawValue` | `String` | Yes | `started`, `paused`, `resumed`, `note`, `symptom_noticed`, or `ended`. |
-| `timestamp` | `Date` | Yes | Exact event wall-clock timestamp. |
-| `detail` | `String?` | No | Optional summary detail (note text, symptom name, or elapsed/paused duration). |
-| `session` | `SessionEntry?` | No | Owning inverse relationship to `SessionEntry`. |
-
-## Privacy & Backup Note
-
-SwiftData does not automatically apply application-level encryption. Records stay strictly on-device with zero external transmission or tracking, though system-level device backups may include app data depending on iOS settings. Users can export JSON/CSV backups and restore JSON backups with UUID deduplication in the Privacy Center.
+`CryptoBackupService` encrypts JSON exports with **AES-256-GCM** using a per-export 32-byte random salt and iterated SHA-256 + HKDF-SHA256 passphrase key derivation via Apple's `CryptoKit`. Passphrases and plaintext payloads are never written to system logs.

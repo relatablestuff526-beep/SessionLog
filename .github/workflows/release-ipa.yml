@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v3.1.0)'
+        description: 'Release tag (e.g. v6.0.0)'
         required: false
-        default: 'v3.1.0'
+        default: 'v6.0.0'
 
 permissions:
   contents: write
@@ -45,6 +45,18 @@ jobs:
           cd build
           zip -r SessionLog-unsigned.ipa Payload
 
+      - name: Validate IPA contents
+        run: |
+          set -euo pipefail
+          test -s build/SessionLog-unsigned.ipa
+          unzip -l build/SessionLog-unsigned.ipa | grep -q "Payload/SessionLog.app/SessionLog"
+          unzip -l build/SessionLog-unsigned.ipa | grep -q "Payload/SessionLog.app/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build/Payload/SessionLog.app/Info.plist)
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/Payload/SessionLog.app/Info.plist)
+          echo "Validated Bundle ID: $BUNDLE_ID, Version: $VERSION"
+          test "$BUNDLE_ID" = "com.sessionlog.app"
+          file build/Payload/SessionLog.app/SessionLog | grep -q "arm64"
+
       - name: Upload IPA workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -58,9 +70,9 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            TAG="v3.1.0"
+            TAG="v6.0.0"
           fi
-          NOTES="SessionLog $TAG — Unsigned arm64 iOS build.\n\nFixes session history persistence (automatic lightweight migration, Application Support directory initialization, explicit save error reporting, inverse relationship fix, sequenced summary presentation, 0-hit edit fix, background save flushing, and safe active-session cleanup on wipe).\n\nAdds live quick notes & symptom check-ins on the persisted timeline, discard active session, In Progress section & + log button in History, calendar date-targeted logging, optional context tags, JSON backup import with deduplication, Storage Health diagnostics, Concerning symptoms filter, Before -> After mood card, neutral Share Entry Summary, and Time of Day insights chart.\n\nRequires signing/sideloading (e.g. AltStore or Sideloadly) to install on a physical iPhone."
+          NOTES="SessionLog $TAG — All-in-One Personal Utility & Harm-Reduction Platform (Unsigned arm64 iOS build).\n\nHighlights:\n- Customizable Universal Dashboard with rearrangeable widgets, layouts, and display density\n- Live Session Tracking with undo & correction history, quick notes, and symptom check-ins\n- Break Tracker, Wellness Center (mood, stress, sleep, hydration), and Comfort Toolkit (breathing, 5-senses grounding, synthesized calm audio, concentration timer, low-stimulation mode)\n- Searchable Cannabis Knowledge Center (12 neutral educational topics with uncertainty & review-date labels)\n- Standalone Symptom Journal & Personal Journal (categories, tags, pinning, revision history, PDF export)\n- Safety Center accessible without authentication from the lock screen (911, Poison Control, Trusted Contact, Emergency Card)\n- Advanced Analytics (7D/30D/1Y/All/Custom, counter history, sleep & stress trends)\n- Privacy Vault (Face ID + Auto-Lock timeout, App Switcher privacy veil, AES-256-GCM encrypted backup export/import)\n- Report Generator (PDF/CSV/JSON with preview & privacy notice), Unified Global Search with saved searches, and iOS App Intents/Shortcuts.\n\nRequires signing/sideloading (e.g. AltStore or Sideloadly) to install on a physical iPhone."
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "SessionLog $TAG" --notes "$(printf '%b' "$NOTES")"
           gh release upload "$TAG" build/SessionLog-unsigned.ipa --clobber

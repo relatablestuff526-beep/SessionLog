@@ -11,7 +11,7 @@ final class SessionLogUITests: XCTestCase {
 
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["History"].exists)
-        XCTAssertTrue(app.tabBars.buttons["Calendar"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Tools"].exists)
         XCTAssertTrue(app.tabBars.buttons["Insights"].exists)
         XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
         XCTAssertTrue(app.buttons["Start a live session"].exists)
@@ -24,9 +24,9 @@ final class SessionLogUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["No Sessions Recorded"].exists)
 
-        // Verify remaining tabs open cleanly.
-        app.tabBars.buttons["Calendar"].tap()
-        XCTAssertTrue(app.navigationBars["Calendar"].waitForExistence(timeout: 3))
+        // Verify Tools hub, Insights, and Settings tabs open cleanly.
+        app.tabBars.buttons["Tools"].tap()
+        XCTAssertTrue(app.navigationBars["Tools & Hub"].waitForExistence(timeout: 3))
 
         app.tabBars.buttons["Insights"].tap()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 3))

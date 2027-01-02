@@ -7,17 +7,17 @@ struct SettingsView: View {
     var persistence: PersistenceService = PersistenceService()
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "3.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "6.0.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
     }
 
     var body: some View {
         NavigationStack {
             List {
-                Section("Appearance") {
+                Section("Appearance & Accessibility") {
                     Picker("Theme", selection: $settings.appearanceMode) {
                         ForEach(AppearanceMode.allCases) { mode in
                             Text(mode.displayName).tag(mode)
@@ -29,24 +29,49 @@ struct SettingsView: View {
                             Text(preset.displayName).tag(preset)
                         }
                     }
+
+                    Picker("Dashboard Layout", selection: $settings.dashboardLayout) {
+                        ForEach(DashboardLayoutStyle.allCases) { style in
+                            Text(style.rawValue).tag(style)
+                        }
+                    }
+
+                    Picker("Display Density", selection: $settings.displayDensity) {
+                        ForEach(DisplayDensity.allCases) { density in
+                            Text(density.rawValue).tag(density)
+                        }
+                    }
+
+                    Toggle("Low-Stimulation Mode", isOn: $settings.lowStimulationMode)
+                        .tint(settings.accentColor)
+
+                    Toggle("Reduced Animations", isOn: $settings.reducedAnimations)
+                        .tint(settings.accentColor)
                 }
                 .listRowBackground(AppTheme.surface)
 
-                Section("Privacy & Safety") {
+                Section("Privacy, Reports & Safety") {
                     NavigationLink {
                         PrivacySettingsView(
                             lockManager: lockManager,
+                            settings: settings,
                             liveSession: liveSession,
                             persistence: persistence
                         )
                     } label: {
-                        Label("Privacy Center", systemImage: "lock.shield")
+                        Label("Privacy Vault", systemImage: "lock.shield")
                     }
 
                     NavigationLink {
-                        SafetyInfoView()
+                        ReportGeneratorView(persistence: persistence)
                     } label: {
-                        Label("Safety & Harm Reduction", systemImage: "cross.case")
+                        Label("Report Generator", systemImage: "doc.richtext")
+                    }
+
+                    NavigationLink {
+                        SafetyInfoView(settings: settings)
+                    } label: {
+                        Label("Safety Center", systemImage: "cross.case")
                     }
                 }
                 .listRowBackground(AppTheme.surface)
@@ -76,9 +101,9 @@ struct SettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Dependencies")
+                        Text("Native Apple Frameworks")
                             .font(.subheadline)
-                        Text("Built strictly with native Apple frameworks (SwiftUI, SwiftData, Swift Charts, LocalAuthentication). Zero third-party dependencies.")
+                        Text("Built strictly with SwiftUI, SwiftData, Swift Charts, CryptoKit, AVFoundation, AppIntents, and LocalAuthentication. Zero third-party dependencies or tracking SDKs.")
                             .font(.caption)
                             .foregroundStyle(AppTheme.textSecondary)
                     }

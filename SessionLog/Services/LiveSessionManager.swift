@@ -25,8 +25,21 @@ struct ActiveSessionSnapshot: Codable, Equatable {
     let blinkerCount: Int
 }
 
-/// Manages the lifecycle, monotonic/wall-clock stopwatch, counters, persisted timeline events,
-/// quick notes, in-session symptom check-ins, and recovery of the single active live session.
+struct CounterCorrection: Identifiable, Equatable {
+    enum CounterKind: String {
+        case hit = "Hit"
+        case blinker = "Blinker"
+    }
+
+    let id: UUID = UUID()
+    let kind: CounterKind
+    let previousValue: Int
+    let newValue: Int
+    let timestamp: Date
+}
+
+/// Manages the lifecycle, monotonic/wall-clock stopwatch, counters, undo/correction history,
+/// persisted timeline events, quick notes, in-session symptom check-ins, and recovery.
 @Observable
 final class LiveSessionManager {
     private static let snapshotKey = "sessionlog.activeSessionSnapshot"
@@ -42,6 +55,7 @@ final class LiveSessionManager {
     private(set) var status: SessionStatus = .notStarted
     private(set) var lastCompletedEntry: SessionEntry?
     private(set) var pendingSummaryEntry: SessionEntry?
+    private(set) var counterHistory: [CounterCorrection] = []
 
     var isPresentingActiveSession: Bool = false
     var isPresentingSummary: Bool = false
@@ -57,6 +71,8 @@ final class LiveSessionManager {
         self.clock = clock
         self.persistence = persistence
     }
+
+    var canUndoCounter: Bool { !counterHistory.isEmpty && hasActiveOrPausedSession }
 
     var hasActiveOrPausedSession: Bool {
         status == .active || status == .paused
@@ -484,10 +500,34 @@ final class LiveSessionManager {
         }
     }
 
+    @discardableResult
+    func undoLastCounterChange(in context: ModelContext) -> Bool {
+        guard let entry = activeEntry, hasActiveOrPausedSession, let last = counterHistory.popLast() else {
+            return false
+        }
+        switch last.kind {
+        case .hit:
+            entry.hitCount = max(0, last.previousValue)
+        case .blinker:
+            entry.blinkerCount = max(0, last.previousValue)
+        }
+        entry.updatedAt = clock.now()
+        let ok = save(context, action: "undo counter change")
+        persistSnapshot(for: entry)
+        triggerHaptic(.light)
+        return ok
+    }
+
     private func updateCounter(keyPath: ReferenceWritableKeyPath<SessionEntry, Int?>, delta: Int, in context: ModelContext) {
         guard let entry = activeEntry, hasActiveOrPausedSession else { return }
         let current = max(0, entry[keyPath: keyPath] ?? 0)
         let updated = max(0, current + delta)
+        guard updated != current else { return }
+        let kind: CounterCorrection.CounterKind = (keyPath == \.hitCount) ? .hit : .blinker
+        counterHistory.append(CounterCorrection(kind: kind, previousValue: current, newValue: updated, timestamp: clock.now()))
+        if counterHistory.count > 30 {
+            counterHistory.removeFirst(counterHistory.count - 30)
+        }
         entry[keyPath: keyPath] = updated
         entry.updatedAt = clock.now()
         save(context, action: "update counter")

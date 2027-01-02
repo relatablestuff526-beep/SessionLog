@@ -4,7 +4,7 @@ import SwiftUI
 enum AppTab: Hashable {
     case home
     case history
-    case calendar
+    case hub
     case insights
     case settings
 }
@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var lockManager = PrivacyLockManager()
     @State private var liveSession: LiveSessionManager
     @State private var settings = AppSettingsStore()
+    @State private var showPrivacyVeil = false
 
     init(persistence: PersistenceService = PersistenceService()) {
         self.persistence = persistence
@@ -36,46 +37,30 @@ struct RootView: View {
                     onOpenInsights: { selectedTab = .insights },
                     onOpenHistory: { selectedTab = .history }
                 )
-                .safeAreaInset(edge: .bottom) {
-                    bannerSpacer
-                }
-                .tabItem {
-                    Label("Home", systemImage: "house")
-                }
+                .safeAreaInset(edge: .bottom) { bannerSpacer }
+                .tabItem { Label("Home", systemImage: "house") }
                 .tag(AppTab.home)
 
                 HistoryView(
                     liveSession: liveSession,
                     persistence: persistence
                 )
-                .safeAreaInset(edge: .bottom) {
-                    bannerSpacer
-                }
-                .tabItem {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                }
+                .safeAreaInset(edge: .bottom) { bannerSpacer }
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.history)
 
-                CalendarView(
+                PlatformHubView(
                     settings: settings,
                     liveSession: liveSession,
                     persistence: persistence
                 )
-                .safeAreaInset(edge: .bottom) {
-                    bannerSpacer
-                }
-                .tabItem {
-                    Label("Calendar", systemImage: "calendar")
-                }
-                .tag(AppTab.calendar)
+                .safeAreaInset(edge: .bottom) { bannerSpacer }
+                .tabItem { Label("Tools", systemImage: "square.grid.2x2") }
+                .tag(AppTab.hub)
 
                 AnalyticsView()
-                    .safeAreaInset(edge: .bottom) {
-                        bannerSpacer
-                    }
-                    .tabItem {
-                        Label("Insights", systemImage: "chart.bar")
-                    }
+                    .safeAreaInset(edge: .bottom) { bannerSpacer }
+                    .tabItem { Label("Insights", systemImage: "chart.bar") }
                     .tag(AppTab.insights)
 
                 SettingsView(
@@ -84,12 +69,8 @@ struct RootView: View {
                     liveSession: liveSession,
                     persistence: persistence
                 )
-                .safeAreaInset(edge: .bottom) {
-                    bannerSpacer
-                }
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape")
-                }
+                .safeAreaInset(edge: .bottom) { bannerSpacer }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
             }
             .tint(settings.accentColor)
@@ -104,17 +85,31 @@ struct RootView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
+            if showPrivacyVeil && settings.hideSensitiveContent && !lockManager.shouldShowLockScreen {
+                ZStack {
+                    AppTheme.background.ignoresSafeArea()
+                    VStack(spacing: 10) {
+                        Image(systemName: "eye.slash.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(settings.accentColor)
+                        Text("SessionLog")
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                }
+                .transition(.opacity)
+            }
+
             if lockManager.shouldShowLockScreen {
-                LockOverlayView(lockManager: lockManager)
+                LockOverlayView(lockManager: lockManager, settings: settings)
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: lockManager.shouldShowLockScreen)
-        .animation(.easeInOut(duration: 0.2), value: liveSession.hasActiveOrPausedSession)
+        .animation(settings.reducedAnimations ? nil : .easeInOut(duration: 0.2), value: lockManager.shouldShowLockScreen)
+        .animation(settings.reducedAnimations ? nil : .easeInOut(duration: 0.2), value: liveSession.hasActiveOrPausedSession)
         .fullScreenCover(
             isPresented: $liveSession.isPresentingActiveSession,
             onDismiss: {
-                // Present summary sheet only after the fullScreenCover has finished dismissing.
                 liveSession.presentPendingSummaryIfNeeded()
             }
         ) {
@@ -159,10 +154,18 @@ struct RootView: View {
             switch newPhase {
             case .inactive:
                 persistence.saveIfNeeded(modelContext, action: "save pending changes")
+                if settings.hideSensitiveContent {
+                    showPrivacyVeil = true
+                }
             case .background:
                 persistence.saveIfNeeded(modelContext, action: "save before backgrounding")
-                lockManager.lockIfEnabled()
+                lockManager.handleBackgrounded(timeout: settings.autoLockTimeout)
+                if settings.hideSensitiveContent {
+                    showPrivacyVeil = true
+                }
             case .active:
+                showPrivacyVeil = false
+                lockManager.handleForegrounded(timeout: settings.autoLockTimeout)
                 liveSession.recalculateForForeground()
             default:
                 break

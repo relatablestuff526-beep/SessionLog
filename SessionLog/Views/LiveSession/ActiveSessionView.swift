@@ -183,6 +183,23 @@ struct ActiveSessionView: View {
                     }
                 }
             )
+
+            if liveSession.canUndoCounter {
+                Button {
+                    withAnimation(.snappy(duration: 0.18)) {
+                        liveSession.undoLastCounterChange(in: modelContext)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.backward")
+                        Text("Undo Last Counter Change (\(liveSession.counterHistory.count))")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.secondaryAccent)
+                    .padding(.vertical, 6)
+                }
+                .accessibilityLabel("Undo last hit or blinker counter change")
+            }
         }
     }
 

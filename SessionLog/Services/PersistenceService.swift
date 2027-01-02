@@ -19,7 +19,7 @@ final class PersistenceService {
         inMemory: Bool = false,
         customURL: URL? = nil
     ) throws -> (container: ModelContainer, storeURL: URL?) {
-        let schema = Schema([SessionEntry.self, TimelineEvent.self])
+        let schema = Schema(SessionLogSchemaInfo.models)
 
         if inMemory {
             let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
